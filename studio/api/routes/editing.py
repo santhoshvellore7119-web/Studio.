@@ -17,6 +17,7 @@ from studio.edit_engine.final_assembler import FinalOutletAssembler
 from studio.edit_engine.media_downloader import MediaDownloader
 from studio.edit_engine.video_renderer import PhysicalVideoRenderer
 from studio.evaluation.benchmark_suite import ProductionEvaluator
+from studio.edit_engine.professional_editor import ProfessionalVideoEditor
 
 router = APIRouter(prefix="/api/editing", tags=["Edit Engine"])
 
@@ -33,6 +34,7 @@ final_assembler = FinalOutletAssembler()
 media_downloader = MediaDownloader()
 physical_renderer = PhysicalVideoRenderer()
 production_evaluator = ProductionEvaluator()
+pro_editor = ProfessionalVideoEditor()
 
 
 class AnalyzeCutsRequest(BaseModel):
@@ -273,5 +275,31 @@ def evaluate_master_production(req: EvaluateMasterRequest):
         keep_intervals=req.keep_intervals
     )
     return report.model_dump()
+
+
+class ProfessionalEditRequest(BaseModel):
+    raw_video_path: str
+    target_preset: str = "punchy_retention"  # punchy_retention, balanced_deepdive, ultra_longform, viral_short
+    custom_target_mins: Optional[float] = None
+    enable_retake_purge: bool = True
+    enable_multicam_zoom: bool = True
+    output_name: Optional[str] = None
+    language: str = "en"
+
+
+@router.post("/pro-edit")
+def process_professional_edit(req: ProfessionalEditRequest):
+    """Transform 15-30 min raw footage into concise, professional master with retakes purged and multi-cam zooms."""
+    result = pro_editor.process_raw_longform_video(
+        raw_video_path=req.raw_video_path,
+        target_preset=req.target_preset,
+        custom_target_mins=req.custom_target_mins,
+        enable_retake_purge=req.enable_retake_purge,
+        enable_multicam_zoom=req.enable_multicam_zoom,
+        output_name=req.output_name,
+        language=req.language
+    )
+    return result.model_dump()
+
 
 

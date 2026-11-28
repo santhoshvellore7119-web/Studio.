@@ -190,6 +190,15 @@ def main():
     audit_parser.add_argument("--channel", default="@TamilTechOfficial", help="Channel handle or channel ID")
     audit_parser.add_argument("--max-videos", type=int, default=20, help="Number of recent videos to analyze")
 
+    pro_parser = subparsers.add_parser("pro-edit", help="Transform 20-30 min raw footage into concise, professional master")
+    pro_parser.add_argument("--input", required=True, help="Path to raw recorded video file")
+    pro_parser.add_argument("--preset", default="punchy_retention", choices=["punchy_retention", "balanced_deepdive", "ultra_longform", "viral_short"], help="Condensation preset")
+    pro_parser.add_argument("--target-mins", type=float, default=None, help="Explicit target duration in minutes (e.g. 7.5)")
+    pro_parser.add_argument("--language", default="en", help="Spoken language: en, ta, hi")
+    pro_parser.add_argument("--no-retakes", action="store_true", help="Disable false-start / retake elimination")
+    pro_parser.add_argument("--no-multicam", action="store_true", help="Disable 1.12x multi-cam zoom punch-ins")
+    pro_parser.add_argument("--out", default=None, help="Output master video filename")
+
     args = parser.parse_args()
 
     if args.command == "web":
@@ -300,6 +309,32 @@ def main():
         print("\n[💰 Remuneration & Monetization Plan]")
         for ma in report.remuneration_monetization_actions:
             print(f"  💎 {ma}")
+    elif args.command == "pro-edit":
+        from studio.edit_engine.professional_editor import ProfessionalVideoEditor
+        editor = ProfessionalVideoEditor()
+        print("=" * 70)
+        print("🎬 PROFESSIONAL RAW FOOTAGE TRANSFORMATION ENGINE")
+        print(f"📁 Ingesting: {args.input} | Target Preset: {args.preset}")
+        print("=" * 70)
+        res = editor.process_raw_longform_video(
+            raw_video_path=args.input,
+            target_preset=args.preset,
+            custom_target_mins=args.target_mins,
+            enable_retake_purge=not args.no_retakes,
+            enable_multicam_zoom=not args.no_multicam,
+            output_name=args.out,
+            language=args.language
+        )
+        print(f"\n🎉 Transformation Complete!")
+        print(f"   • Raw Duration: {res.original_duration_formatted} ({res.original_duration_sec}s) → Concise Master: {res.final_duration_formatted} ({res.final_duration_sec}s)")
+        print(f"   • Time Trimmed: {res.time_trimmed_sec}s (-{res.condensation_pct}% reduction)")
+        print(f"   • Retakes Purged: {res.retakes_purged_count} failed attempts ({res.retakes_time_saved_sec}s saved)")
+        print(f"   • Dead Air Sliced: {res.silence_time_saved_sec}s silence eliminated")
+        print(f"   • Multi-Cam Cuts: {res.multicam_punchins_count} punch-in zoom angle switches")
+        print(f"   • Quality Grade: {res.quality_grade} ({res.overall_quality_score}/100) | Loudness: {res.integrated_lufs} LUFS")
+        print(f"   • Rendered Master MP4: {res.rendered_master_mp4}")
+        print(f"   • DaVinci Resolve Timeline: {res.davinci_fcpxml_path}")
+        print(f"   • Badges: {', '.join(res.broadcast_badges)}")
     elif args.command == "test":
         run_tests()
     else:

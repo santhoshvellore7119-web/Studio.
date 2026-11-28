@@ -19,13 +19,15 @@ class PhysicalVideoRenderer:
         output_mp4_path: str,
         subtitles_path: Optional[str] = None,
         target_lufs: float = -14.0,
-        aspect_ratio: str = "16:9"
+        aspect_ratio: str = "16:9",
+        multicam_zoom: bool = False
     ) -> Dict[str, Any]:
         """
         Physically render the edited master MP4 video:
         1. Slices and glues keep intervals.
-        2. Applies EBU R128 audio mastering (-14 LUFS).
-        3. Optionally bakes in subtitles.
+        2. Applies alternating multi-cam punch-in zooms (1.12x) if enabled.
+        3. Applies EBU R128 audio mastering (-14 LUFS).
+        4. Optionally bakes in subtitles.
         """
         start_time = time.time()
         out_file = Path(output_mp4_path)
@@ -37,14 +39,44 @@ class PhysicalVideoRenderer:
                 "message": f"Input file not found: {input_media_path}"
             }
 
-        # Build FFmpeg select filter for video and audio
-        select_parts = [f"between(t,{start:.3f},{end:.3f})" for start, end in keep_intervals]
-        filter_expr = "+".join(select_parts) if select_parts else "between(t,0,10)"
+        # Multi-cam punch-in zoom assembly or fast select filter
+        if multicam_zoom and len(keep_intervals) > 1 and len(keep_intervals) <= 35:
+            v_segments = []
+            a_segments = []
+            for i, (start, end) in enumerate(keep_intervals):
+                # Even cuts: wide angle 1.0x; Odd cuts: tight punch-in zoom 1.12x
+                if i % 2 == 1:
+                    v_segments.append(
+                        f"[0:v]trim=start={start:.3f}:end={end:.3f},setpts=PTS-STARTPTS,crop=w=iw*0.89:h=ih*0.89,scale=1920:1080[v{i}];"
+                    )
+                else:
+                    v_segments.append(
+                        f"[0:v]trim=start={start:.3f}:end={end:.3f},setpts=PTS-STARTPTS,scale=1920:1080[v{i}];"
+                    )
+                a_segments.append(
+                    f"[0:a]atrim=start={start:.3f}:end={end:.3f},asetpts=PTS-STARTPTS[a{i}];"
+                )
 
-        filter_complex = (
-            f"[0:v]select='{filter_expr}',setpts=N/FRAME_RATE/TB[v];"
-            f"[0:a]aselect='{filter_expr}',asetpts=N/SR/TB,loudnorm=I={target_lufs}:LRA=11:TP=-1.5[a]"
-        )
+            concat_inputs = "".join(f"[v{i}][a{i}]" for i in range(len(keep_intervals)))
+            filter_complex = (
+                "".join(v_segments) +
+                "".join(a_segments) +
+                f"{concat_inputs}concat=n={len(keep_intervals)}:v=1:a=1[v_cat][a_cat];"
+                f"[a_cat]loudnorm=I={target_lufs}:LRA=11:TP=-1.5[a]"
+            )
+            v_map = "[v_cat]"
+            a_map = "[a]"
+        else:
+            # High-performance single-pass select filter (scales to any duration / cut count)
+            select_parts = [f"between(t,{start:.3f},{end:.3f})" for start, end in keep_intervals]
+            filter_expr = "+".join(select_parts) if select_parts else "between(t,0,10)"
+
+            filter_complex = (
+                f"[0:v]select='{filter_expr}',setpts=N/FRAME_RATE/TB[v];"
+                f"[0:a]aselect='{filter_expr}',asetpts=N/SR/TB,loudnorm=I={target_lufs}:LRA=11:TP=-1.5[a]"
+            )
+            v_map = "[v]"
+            a_map = "[a]"
 
         # Build FFmpeg execution command
         cmd = [
@@ -52,8 +84,8 @@ class PhysicalVideoRenderer:
             "-y",
             "-i", input_media_path,
             "-filter_complex", filter_complex,
-            "-map", "[v]",
-            "-map", "[a]",
+            "-map", v_map,
+            "-map", a_map,
             "-c:v", "libx264",
             "-preset", "veryfast",
             "-crf", "22",

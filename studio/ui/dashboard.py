@@ -28,6 +28,7 @@ from studio.edit_engine.video_renderer import PhysicalVideoRenderer
 from studio.evaluation.benchmark_suite import ProductionEvaluator
 from studio.idea_engine.algorithm_analyzer import YouTubeAlgorithmAnalyzer
 from studio.idea_engine.channel_studio_analyzer import ChannelStudioAnalyzer
+from studio.edit_engine.professional_editor import ProfessionalVideoEditor
 from studio.feedback_loop.diff_engine import ScriptDiffEngine
 from studio.feedback_loop.dpo_curator import DPOCurator
 from studio.feedback_loop.telemetry_sync import TelemetrySyncEngine
@@ -69,6 +70,7 @@ physical_renderer = PhysicalVideoRenderer()
 production_evaluator = ProductionEvaluator()
 algorithm_analyzer = YouTubeAlgorithmAnalyzer()
 channel_studio_analyzer = ChannelStudioAnalyzer()
+pro_editor = ProfessionalVideoEditor()
 
 # Sidebar
 st.sidebar.title("🎬 Studio Control")
@@ -359,8 +361,117 @@ elif active_tab == "✍️ Retention Scriptwriter":
 # TAB 3: TEMPLATE ROUGH EDIT & INTERACTIVE REVIEW STUDIO
 # ==========================================
 elif active_tab == "✂️ Smart Video Editor":
-    st.header("✂️ Template-Driven Rough Edit & Review Studio")
-    st.caption("1. Select Style Template → 2. Ingest Rough Edit → 3. Give Interactive Feedback → 4. Final Master Outlet")
+    st.header("✂️ Smart Video Editor & Longform Condensation Studio")
+    st.caption("Upload 20–25 mins of uncut raw footage. The AI eliminates stumbled retakes, dead air, and rambling, rendering a concise, punchy YouTube master video with virtual multi-cam punch-ins and -14 LUFS mastering.")
+
+    # ==========================================
+    # WORKFLOW A: 20-25 MIN RAW FOOTAGE TO CONCISE MASTER
+    # ==========================================
+    st.subheader("🎥 1. Transform Raw Footage (20–25 Mins ➔ Concise Master)")
+    st.caption("One-click professional assembly: Auto-purges false starts and retakes, condenses narrative to your target length, applies dynamic 1.12x multi-cam zooms, and masters audio to YouTube standards.")
+
+    pro_col1, pro_col2 = st.columns([1, 1])
+    with pro_col1:
+        raw_source_mode = st.radio("Raw Video Source", ["Local File Path / Preset Sample", "Upload Video File (.mp4, .mov, .mkv)"], horizontal=True)
+        if raw_source_mode == "Upload Video File (.mp4, .mov, .mkv)":
+            uploaded_raw_file = st.file_uploader("Upload Raw Recording", type=["mp4", "mov", "mkv", "avi"])
+            if uploaded_raw_file:
+                save_raw_path = settings.raw_videos_dir / uploaded_raw_file.name
+                with open(save_raw_path, "wb") as f:
+                    f.write(uploaded_raw_file.read())
+                target_raw_path = str(save_raw_path)
+                st.success(f"Uploaded: `{save_raw_path.name}` ({round(save_raw_path.stat().st_size / (1024*1024), 2)} MB)")
+            else:
+                target_raw_path = str(settings.raw_videos_dir / "test_sample.mp4")
+        else:
+            default_path = str(settings.raw_videos_dir / "test_sample.mp4")
+            target_raw_path = st.text_input("Raw Video File Path", value=default_path)
+
+        pro_lang = st.selectbox("Audio Spoken Language", ["en", "ta", "hi"], index=0, key="pro_lang")
+
+    with pro_col2:
+        target_preset_choice = st.selectbox(
+            "Target Video Length (Condensation Preset)",
+            [
+                "🚀 Punchy High-Retention (~6 to 8 Mins)",
+                "📚 Deep Dive Comprehensive (~10 to 12 Mins)",
+                "✂️ Full Polish (Only Cut Retakes & Dead Air)",
+                "⚡ Viral Shorts Candidate (<60s)",
+                "⚙️ Custom Target Minutes"
+            ],
+            index=0
+        )
+        custom_mins = None
+        if "Custom Target" in target_preset_choice:
+            custom_mins = st.slider("Custom Target Duration (Minutes)", 1.0, 30.0, 7.5, 0.5)
+            preset_code = "punchy_retention"
+        elif "Deep Dive" in target_preset_choice:
+            preset_code = "balanced_deepdive"
+        elif "Full Polish" in target_preset_choice:
+            preset_code = "ultra_longform"
+        elif "Viral Shorts" in target_preset_choice:
+            preset_code = "viral_short"
+        else:
+            preset_code = "punchy_retention"
+
+        opt_c1, opt_c2 = st.columns(2)
+        with opt_c1:
+            purge_retakes = st.checkbox("Purge Stumbled Retakes", value=True, help="Auto-detects repeated sentences and false starts, keeping only the final clean take.")
+        with opt_c2:
+            multicam_zoom = st.checkbox("Virtual Multi-Cam Zoom", value=True, help="Alternates 1.12x punch-in zooms on key cuts to simulate a two-camera studio setup.")
+
+        run_pro_btn = st.button("🎬 Auto-Edit & Render Concise Video", type="primary")
+
+    if run_pro_btn:
+        with st.spinner("Analyzing transcript, purging retakes, condensing narrative, and rendering master MP4..."):
+            pro_res = pro_editor.process_raw_longform_video(
+                raw_video_path=target_raw_path,
+                target_preset=preset_code,
+                custom_target_mins=custom_mins,
+                enable_retake_purge=purge_retakes,
+                enable_multicam_zoom=multicam_zoom,
+                language=pro_lang
+            )
+            st.session_state["pro_edit_result"] = pro_res.model_dump()
+            st.success("Transformation Complete! Raw footage condensed into concise master.")
+
+    if "pro_edit_result" in st.session_state and st.session_state["pro_edit_result"]:
+        pr = st.session_state["pro_edit_result"]
+
+        st.markdown("### 📊 Raw vs. Master Transformation")
+        mcol1, mcol2, mcol3, mcol4, mcol5 = st.columns(5)
+        mcol1.metric("Raw Duration", pr["original_duration_formatted"])
+        mcol2.metric("Concise Master", pr["final_duration_formatted"], delta=f"-{pr['condensation_pct']}%")
+        mcol3.metric("Retakes Purged", f"{pr['retakes_purged_count']} Takes", f"{pr['retakes_time_saved_sec']}s saved")
+        mcol4.metric("Dead Air Sliced", f"{pr['silence_time_saved_sec']}s saved")
+        mcol5.metric("Quality Score", f"{pr['overall_quality_score']}/100", f"Grade {pr['quality_grade']}")
+
+        if os.path.exists(pr["rendered_master_mp4"]):
+            st.markdown("#### 📺 In-Browser Video Player")
+            st.video(pr["rendered_master_mp4"])
+
+            dcol1, dcol2, dcol3, dcol4 = st.columns(4)
+            with dcol1:
+                with open(pr["rendered_master_mp4"], "rb") as f:
+                    st.download_button("⬇️ Download Master MP4", data=f.read(), file_name=os.path.basename(pr["rendered_master_mp4"]), mime="video/mp4")
+            with dcol2:
+                if os.path.exists(pr["davinci_fcpxml_path"]):
+                    with open(pr["davinci_fcpxml_path"], "r", encoding="utf-8") as f:
+                        st.download_button("⬇️ Download DaVinci FCPXML", data=f.read(), file_name="pro_master.fcpxml", mime="text/xml")
+            with dcol3:
+                if os.path.exists(pr["cmx_edl_path"]):
+                    with open(pr["cmx_edl_path"], "r", encoding="utf-8") as f:
+                        st.download_button("⬇️ Download CMX 3600 EDL", data=f.read(), file_name="pro_cuts.edl", mime="text/plain")
+            with dcol4:
+                if os.path.exists(pr["subtitles_ass_path"]):
+                    with open(pr["subtitles_ass_path"], "r", encoding="utf-8") as f:
+                        st.download_button("⬇️ Download Subtitles (.ass)", data=f.read(), file_name="pro_subtitles.ass", mime="text/plain")
+
+            st.markdown(f"**Broadcast Badges:** {' '.join([f'`[{b}]`' for b in pr['broadcast_badges']])}")
+            st.info(f"💡 **Narrative Summary:** {pr['narrative_summary']}")
+
+    st.divider()
+    st.subheader("🛠️ 2. Template Rough Assembly & Manual Timeline Tuning")
 
     # STEP 1: TEMPLATE & MEDIA INGESTION
     st.subheader("Step 1: Choose Video Edit Template & Media")
