@@ -122,12 +122,68 @@ class YouTubeAlgorithmAnalyzer:
     USD_TO_INR = 86.50
 
     def get_genre_profile(self, genre_or_niche: str) -> MonetizationProfile:
-        """Resolve closest genre profile."""
-        clean = genre_or_niche.lower().strip()
+        """Resolve closest genre profile or dynamically synthesize a monetization profile for any custom niche."""
+        clean = (genre_or_niche or "Tech & AI").lower().strip()
+        
+        # Exact/partial match to established benchmark presets
         for key, prof in self.GENRE_BENCHMARKS.items():
             if key in clean or any(term in clean for term in key.split("_")):
-                return prof
-        return self.GENRE_BENCHMARKS["tech"]
+                # Clone with user's specific niche title
+                return MonetizationProfile(
+                    niche=genre_or_niche,
+                    base_rpm_usd=prof.base_rpm_usd,
+                    cpm_tier=prof.cpm_tier,
+                    commercial_intent_weight=prof.commercial_intent_weight,
+                    top_advertiser_categories=prof.top_advertiser_categories,
+                    affiliate_potential=prof.affiliate_potential
+                )
+
+        # Dynamic synthesis for arbitrary custom genres
+        base_rpm = 12.00
+        cpm_tier = "Mid ($8 - $18)"
+        intent_weight = 1.15
+        advertisers = ["Specialized Equipment", "Direct Brands", "Digital Tools", "Courses & Certifications"]
+        affiliate = "High (Domain-specific products & tools)"
+
+        if any(w in clean for w in ["finance", "crypto", "invest", "trading", "money", "wealth", "business", "real estate"]):
+            base_rpm = 22.50
+            cpm_tier = "Ultra-High ($20 - $45)"
+            intent_weight = 1.45
+            advertisers = ["Brokerages", "Fintech Platforms", "SaaS Accounting", "Banking Apps"]
+            affiliate = "Ultra-High (Financial signups, cards, courses)"
+        elif any(w in clean for w in ["aero", "drone", "engineer", "robot", "hardware", "ai", "cloud", "dev", "code", "tech", "data"]):
+            base_rpm = 16.50
+            cpm_tier = "High ($15 - $32)"
+            intent_weight = 1.35
+            advertisers = ["Hardware OEMs", "Component Vendors", "Cloud Providers", "Dev Tools", "Simulators"]
+            affiliate = "Very High (Components, kits, software licenses)"
+        elif any(w in clean for w in ["game", "gaming", "esport", "stream", "anime"]):
+            base_rpm = 4.50
+            cpm_tier = "Low-to-Mid ($3 - $8)"
+            intent_weight = 0.85
+            advertisers = ["Gaming Gear", "Mobile Games", "Snacks & Drinks"]
+            affiliate = "Mid (Game key stores, peripherals)"
+        elif any(w in clean for w in ["food", "cook", "recipe", "travel", "vlog", "life"]):
+            base_rpm = 7.50
+            cpm_tier = "Mid ($5 - $12)"
+            intent_weight = 1.00
+            advertisers = ["Kitchenware", "Food Delivery", "Travel Booking", "Apparel"]
+            affiliate = "High (Amazon culinary, gear, travel bookings)"
+        elif any(w in clean for w in ["tamil", "hindi", "telugu", "regional", "vernacular"]):
+            base_rpm = 8.50
+            cpm_tier = "Mid ($6 - $14)"
+            intent_weight = 1.15
+            advertisers = ["Regional E-Commerce", "Smartphones", "EdTech", "Creator Tools"]
+            affiliate = "High (Amazon India, Flipkart Creator Studio)"
+
+        return MonetizationProfile(
+            niche=genre_or_niche,
+            base_rpm_usd=base_rpm,
+            cpm_tier=cpm_tier,
+            commercial_intent_weight=intent_weight,
+            top_advertiser_categories=advertisers,
+            affiliate_potential=affiliate
+        )
 
     def calculate_commercial_intent(self, title: str) -> float:
         """Calculates commercial advertiser intent from 0.0 to 1.0 based on keyword density."""

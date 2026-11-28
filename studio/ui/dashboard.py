@@ -1,4 +1,5 @@
 import os
+import re
 import json
 import streamlit as st
 from pathlib import Path
@@ -29,6 +30,7 @@ from studio.evaluation.benchmark_suite import ProductionEvaluator
 from studio.idea_engine.algorithm_analyzer import YouTubeAlgorithmAnalyzer
 from studio.idea_engine.channel_studio_analyzer import ChannelStudioAnalyzer
 from studio.edit_engine.professional_editor import ProfessionalVideoEditor
+from studio.edit_engine.human_editor_engine import HumanVideoEditor, VideoOutlinePlan, VisualEffectItem
 from studio.feedback_loop.diff_engine import ScriptDiffEngine
 from studio.feedback_loop.dpo_curator import DPOCurator
 from studio.feedback_loop.telemetry_sync import TelemetrySyncEngine
@@ -71,13 +73,51 @@ production_evaluator = ProductionEvaluator()
 algorithm_analyzer = YouTubeAlgorithmAnalyzer()
 channel_studio_analyzer = ChannelStudioAnalyzer()
 pro_editor = ProfessionalVideoEditor()
+human_editor = HumanVideoEditor()
 
 # Sidebar
 st.sidebar.title("🎬 Studio Control")
 st.sidebar.caption(f"v{settings.version} • Open Source Pipeline")
 current_user_id = st.sidebar.text_input("Active Creator ID", value="santhosh_creator")
+
+# Load persistent Creator Profile for cross-tab shared state
+_db = SessionLocal()
+try:
+    _active_profile = persona_engine.get_or_create_profile(_db, current_user_id)
+    _signatures_list = json.loads(_active_profile.signature_catchphrases or "[]")
+    _forbidden_list = json.loads(_active_profile.forbidden_words or "[]")
+    prof_data = {
+        "user_id": _active_profile.user_id,
+        "display_name": _active_profile.display_name,
+        "channel_handle": _active_profile.channel_handle,
+        "custom_niche": getattr(_active_profile, "custom_niche", "Tech & AI Engineering") or "Tech & AI Engineering",
+        "target_audience": getattr(_active_profile, "target_audience", "Creators, Developers & Tech Enthusiasts") or "Creators, Developers & Tech Enthusiasts",
+        "tone_of_voice": getattr(_active_profile, "tone_of_voice", "Conversational, sharp, punchy with colloquial tech slang") or "Conversational, sharp, punchy with colloquial tech slang",
+        "primary_language": _active_profile.primary_language or "ta",
+        "silence_threshold_sec": float(_active_profile.silence_threshold_sec or 0.30),
+        "preferred_broll_pace": _active_profile.preferred_broll_pace or "fast_cuts",
+        "subtitle_font": _active_profile.subtitle_font or "Montserrat",
+        "subtitle_color_primary": _active_profile.subtitle_color_primary or "#00F5FF",
+        "signature_catchphrases": _signatures_list,
+        "forbidden_words": _forbidden_list,
+        "avg_hook_words": _active_profile.avg_hook_words or 12,
+        "total_revisions_learned": _active_profile.total_revisions_learned or 0
+    }
+    st.session_state["active_profile_data"] = prof_data
+finally:
+    _db.close()
+
 st.sidebar.markdown(f"**LLM Model:** `{settings.ollama_model}`")
 st.sidebar.markdown(f"**FFmpeg:** `{'Detected' if settings.ffmpeg_path else 'Missing'}`")
+
+# Dynamic Studio DNA status card in sidebar
+st.sidebar.markdown("---")
+st.sidebar.markdown("### 🧬 Active Creator Style DNA")
+st.sidebar.markdown(f"**Custom Genre:** `{prof_data['custom_niche']}`")
+st.sidebar.markdown(f"**Target Audience:** `{prof_data['target_audience']}`")
+st.sidebar.markdown(f"**Tone:** `{prof_data['tone_of_voice']}`")
+st.sidebar.markdown(f"**Language:** `{prof_data['primary_language']}` • **Handle:** `{prof_data['channel_handle']}`")
+st.sidebar.caption("⚡ Dynamically broadcasting to all 7 tabs below.")
 
 active_tab = st.sidebar.radio(
     "Navigation",
@@ -97,7 +137,7 @@ active_tab = st.sidebar.radio(
 # ==========================================
 if active_tab == "🧬 Creator Style DNA & Personalization":
     st.header("🧬 Creator Style DNA: Hyper-Personalization Engine")
-    st.caption("Trains models exclusively on your exact speaking voice, colloquial slang, editing rhythm, and banned clichés.")
+    st.caption("No rigid presets! Type any genre, niche, audience, tone, or dialect freely. All other studio tabs immediately adopt your custom DNA.")
 
     db = SessionLocal()
     try:
@@ -111,22 +151,104 @@ if active_tab == "🧬 Creator Style DNA & Personalization":
         mcol3.metric("Silence Cut Aggressiveness", f"{profile.silence_threshold_sec}s")
         mcol4.metric("Active Signatures", len(signatures))
 
-        st.subheader("1. Learned Voice & Negative Constraints")
+        st.subheader("1. Free-Form Creator Identity (Any Genre, Any Niche, Any Language)")
+        st.caption("Enter your custom channel topics and voice freely. There are zero locked dropdowns.")
+
+        id_col1, id_col2 = st.columns(2)
+        with id_col1:
+            inp_custom_niche = st.text_input(
+                "Custom Channel Genre / Niche (Type Anything)",
+                value=prof_data["custom_niche"],
+                help="E.g. Tamil Aerospace & Drone Technology, Indie Pixel Game Dev, Street Food Chemistry, Solana DevOps"
+            )
+            inp_target_audience = st.text_input(
+                "Target Audience & Viewer Persona",
+                value=prof_data["target_audience"],
+                help="E.g. College Students & Hardware Builders in Tamil Nadu"
+            )
+            inp_channel_handle = st.text_input(
+                "Official YouTube Channel Handle",
+                value=prof_data["channel_handle"]
+            )
+
+        with id_col2:
+            inp_tone_voice = st.text_input(
+                "Tone of Voice & Speaking Style",
+                value=prof_data["tone_of_voice"],
+                help="E.g. Punchy, fast-paced, high curiosity, humorous with sharp Tanglish tech slang"
+            )
+            inp_language = st.text_input(
+                "Primary Spoken Language / Dialect Code",
+                value=prof_data["primary_language"],
+                help="E.g. ta, en, hi, or custom dialect names"
+            )
+            inp_hook_len = st.number_input(
+                "Target Hook Word Count (First 15s)",
+                min_value=5, max_value=30, value=int(profile.avg_hook_words or 12)
+            )
+
+        st.divider()
+        st.subheader("2. Signature Catchphrases & Negative Constraints")
         vcol1, vcol2 = st.columns(2)
         with vcol1:
             st.markdown("#### 🎯 Signature Catchphrases & Hooks")
-            st.caption("Phrases the AI automatically weaves into hooks and transitions:")
-            for s in signatures:
-                st.success(f"✔ {s}")
+            st.caption("Enter phrases you love, separated by commas or new lines:")
+            inp_signatures_str = st.text_area(
+                "Signature Catchphrases",
+                value=", ".join(signatures),
+                height=110,
+                help="Separate by commas or newlines"
+            )
 
         with vcol2:
             st.markdown("#### 🚫 Strict Forbidden Rules (Never Say)")
-            st.caption("Phrases the creator consistently deletes or considers cringe:")
-            for f in forbidden:
-                st.error(f"✖ {f}")
+            st.caption("Enter clichés, corporate phrases, or greetings to ban completely:")
+            inp_forbidden_str = st.text_area(
+                "Forbidden Words & Clichés",
+                value=", ".join(forbidden),
+                height=110,
+                help="Separate by commas or newlines"
+            )
 
         st.divider()
-        st.subheader("2. Clone Voice 'To a T' from Past Videos")
+        st.subheader("3. Personalized Editing Rhythm & Visual Styling")
+        pcol1, pcol2, pcol3, pcol4 = st.columns(4)
+        with pcol1:
+            new_thresh = st.slider("Jump Cut Silence (sec)", 0.15, 0.60, float(profile.silence_threshold_sec), step=0.01)
+        with pcol2:
+            new_pace = st.text_input("Preferred B-Roll Pace", value=prof_data["preferred_broll_pace"])
+        with pcol3:
+            new_font = st.text_input("Subtitle Font", value=prof_data["subtitle_font"])
+        with pcol4:
+            new_color = st.color_picker("Subtitle Glow Color", value=prof_data["subtitle_color_primary"])
+
+        if st.button("💾 Save & Broadcast Style DNA to Entire Studio (All 7 Tabs)", type="primary"):
+            # Parse text areas into clean lists
+            clean_sigs = [s.strip() for s in re.split(r"[\n,]", inp_signatures_str) if s.strip()]
+            clean_forbid = [f.strip() for f in re.split(r"[\n,]", inp_forbidden_str) if f.strip()]
+
+            persona_engine.update_creator_dna(
+                db,
+                current_user_id,
+                custom_niche=inp_custom_niche,
+                target_audience=inp_target_audience,
+                tone_of_voice=inp_tone_voice,
+                primary_language=inp_language,
+                channel_handle=inp_channel_handle,
+                signature_catchphrases=clean_sigs,
+                forbidden_words=clean_forbid,
+                silence_threshold_sec=new_thresh,
+                preferred_broll_pace=new_pace,
+                subtitle_font=new_font,
+                subtitle_color=new_color
+            )
+            profile.avg_hook_words = inp_hook_len
+            db.commit()
+            st.success("🎉 Style DNA Saved! Custom niche, tone, and constraints broadcasted to all tabs.")
+            st.rerun()
+
+        st.divider()
+        st.subheader("4. Clone Voice 'To a T' from Past Videos")
         st.caption("Paste 1-3 of your past video scripts or spoken transcripts. The system will reverse-engineer your sentence structures, slang, and speaking rate.")
         
         sample_paste = st.text_area(
@@ -138,10 +260,10 @@ if active_tab == "🧬 Creator Style DNA & Personalization":
                 "ஹலோ நண்பர்களே! இன்னைக்கு வீடியோல எந்தவிதமான விளம்பரமும் இல்லாம நேர்மையா பேசுவோம். "
                 "இந்த ஒரு ரகசியத்தை தெரிஞ்சுக்கிட்டா உங்க நேரம் 10 மடங்கு மிச்சமாகும்."
             ),
-            height=160
+            height=140
         )
 
-        if st.button("🚀 Clone My Exact Style DNA", type="primary"):
+        if st.button("🚀 Clone My Exact Style DNA from Transcripts"):
             with st.spinner("Extracting n-grams, hook cadence, and vocabulary patterns..."):
                 transcripts_list = [t.strip() for t in sample_paste.split("---") if t.strip()]
                 res = persona_engine.clone_from_past_transcripts(db, current_user_id, transcripts_list)
@@ -149,28 +271,7 @@ if active_tab == "🧬 Creator Style DNA & Personalization":
                 st.rerun()
 
         st.divider()
-        st.subheader("3. Personalized Editing Rhythm & Visual Styling")
-        pcol1, pcol2, pcol3 = st.columns(3)
-        with pcol1:
-            new_thresh = st.slider("Jump Cut Silence Threshold (seconds)", 0.15, 0.60, float(profile.silence_threshold_sec), step=0.01)
-        with pcol2:
-            new_pace = st.selectbox("Preferred B-Roll Pacing", ["fast_cuts", "cinematic_slow", "split_screen"], index=["fast_cuts", "cinematic_slow", "split_screen"].index(profile.preferred_broll_pace or "fast_cuts"))
-        with pcol3:
-            new_font = st.selectbox("Subtitle Font", ["Montserrat", "Arial Black", "Bebas Neue"], index=0)
-
-        if st.button("💾 Save Personal Editing Preferences"):
-            persona_engine.update_edit_preferences(
-                db,
-                current_user_id,
-                silence_threshold_sec=new_thresh,
-                preferred_broll_pace=new_pace,
-                subtitle_font=new_font
-            )
-            st.success("Editing preferences updated!")
-            st.rerun()
-
-        st.divider()
-        st.subheader("4. Custom Local Ollama Modelfile")
+        st.subheader("5. Custom Local Ollama Modelfile")
         st.caption("Export a locked Modelfile for local offline inference that only speaks in your exact voice.")
         if st.button("📦 Generate Personalized Modelfile"):
             mf_path = style_injector.generate_creator_modelfile(profile)
@@ -247,14 +348,14 @@ elif active_tab == "💡 Idea Engine & Outlier ML":
                 st.warning("⚠️ Below average curiosity density. Consider adding urgency, numbers, or contrast.")
 
     st.divider()
-    st.subheader("3. Algorithmic Idea Generation")
+    st.subheader("3. Algorithmic Idea Generation (Freely Typed Niche & Audience)")
     icol1, icol2, icol3 = st.columns(3)
     with icol1:
-        gen_topic = st.text_input("Core Topic", value="Local AI Video Editing")
-        gen_niche = st.selectbox("Niche", ["Technology", "Creators", "Hardware", "Coding", "Finance"])
+        gen_topic = st.text_input("Core Topic", value=st.session_state.get("selected_idea_topic", prof_data["custom_niche"]))
+        gen_niche = st.text_input("Niche / Genre (Freely Typed)", value=st.session_state.get("selected_idea_niche", prof_data["custom_niche"]))
     with icol2:
-        gen_lang = st.selectbox("Language", ["en", "ta", "hi", "es"], format_func=lambda x: {"en": "English", "ta": "Tamil (தமிழ்)", "hi": "Hindi", "es": "Spanish"}[x])
-        gen_audience = st.text_input("Audience", value="Creators & Video Editors")
+        gen_lang = st.text_input("Language Code (en / ta / hi / any)", value=st.session_state.get("selected_idea_lang", prof_data["primary_language"]))
+        gen_audience = st.text_input("Audience", value=prof_data["target_audience"])
     with icol3:
         gen_count = st.slider("Ideas Count", 3, 10, 4)
 
@@ -275,7 +376,8 @@ elif active_tab == "💡 Idea Engine & Outlier ML":
                     if st.button(f"Draft Script for #{idx}", key=f"draft_{idx}"):
                         st.session_state["selected_idea_title"] = idea["title"]
                         st.session_state["selected_idea_lang"] = idea["language"]
-                        st.info("Title transferred to Scriptwriter tab! Click on '✍️ Retention Scriptwriter' in sidebar.")
+                        st.session_state["selected_idea_niche"] = idea["niche"]
+                        st.success("Title transferred to Scriptwriter tab! Click on '✍️ Retention Scriptwriter' in sidebar.")
 
 # ==========================================
 # TAB 2: RETENTION SCRIPTWRITER
@@ -284,14 +386,16 @@ elif active_tab == "✍️ Retention Scriptwriter":
     st.header("✍️ Retention-Engineered Scriptwriter")
     st.caption("Structured 3-Act blueprint with 0–15s verbal curiosity gap, 45s retention resets, B-roll cues, and SFX tags.")
 
-    default_title = st.session_state.get("selected_idea_title", "I Tested 7 Budget AI Video Tools for 30 Days")
-    default_lang = st.session_state.get("selected_idea_lang", "en")
+    st.info(f"🧬 Active Creator Style DNA: **{prof_data['display_name']}** | Niche: **{st.session_state.get('selected_idea_niche', prof_data['custom_niche'])}** | Voice: **{prof_data['tone_of_voice']}** | Target Hook: **{prof_data['avg_hook_words']} words**")
+
+    default_title = st.session_state.get("selected_idea_title", f"Why 90% of {prof_data['custom_niche']} is Changing in 2026")
+    default_lang = st.session_state.get("selected_idea_lang", prof_data["primary_language"])
 
     scol1, scol2 = st.columns([2, 1])
     with scol1:
         script_title = st.text_input("Video Title", value=default_title)
     with scol2:
-        script_lang = st.selectbox("Language", ["en", "ta", "hi"], index=["en", "ta", "hi"].index(default_lang if default_lang in ["en", "ta", "hi"] else "en"))
+        script_lang = st.text_input("Language Code (en / ta / hi / any)", value=default_lang)
         video_format = st.radio("Format", ["Long-form (6-10 min)", "Viral Shorts (60s)", "Ultra Long-Form Masterclass (30–120 min)"], horizontal=True)
 
     if st.button("🎬 Write Master Script", type="primary"):
@@ -300,6 +404,8 @@ elif active_tab == "✍️ Retention Scriptwriter":
             try:
                 res = scriptwriter.generate_script(
                     title=script_title,
+                    niche=st.session_state.get("selected_idea_niche", prof_data["custom_niche"]),
+                    target_audience=prof_data["target_audience"],
                     language=script_lang,
                     video_type=video_format,
                     db_session=db,
@@ -387,7 +493,7 @@ elif active_tab == "✂️ Smart Video Editor":
             default_path = str(settings.raw_videos_dir / "test_sample.mp4")
             target_raw_path = st.text_input("Raw Video File Path", value=default_path)
 
-        pro_lang = st.selectbox("Audio Spoken Language", ["en", "ta", "hi"], index=0, key="pro_lang")
+        pro_lang = st.text_input("Audio Spoken Language Code (en / ta / hi / any)", value=prof_data["primary_language"], key="pro_lang")
 
     with pro_col2:
         target_preset_choice = st.selectbox(
@@ -471,7 +577,180 @@ elif active_tab == "✂️ Smart Video Editor":
             st.info(f"💡 **Narrative Summary:** {pr['narrative_summary']}")
 
     st.divider()
-    st.subheader("🛠️ 2. Template Rough Assembly & Manual Timeline Tuning")
+    # ==========================================
+    # WORKFLOW B: REAL-TIME HUMAN YOUTUBE EDITOR (CUSTOM OUTLINE, OVERLAYS & SFX)
+    # ==========================================
+    st.subheader("🎬 2. Real-Time Human YouTube Editor (Creative Outline, Overlays & SFX)")
+    st.caption("Tell the AI editor exactly how your video should look: specify intro motion hooks, overlay images/graphics when you mention specific topics, sound effects (whoosh/pop/ding), and outro subscribe CTAs. Outputs a complete, YouTube-ready master.")
+
+    h_col1, h_col2 = st.columns([1, 1])
+    with h_col1:
+        st.markdown("#### 📝 Creative Outline & Visual Style")
+        h_title = st.text_input("YouTube Video Title", value=st.session_state.get("selected_idea_title", f"Why 90% of {prof_data['custom_niche']} is Obsolete in 2026"))
+        h_style = st.selectbox(
+            "Editor Visual & Pacing Style",
+            [
+                "🚀 Vox Dynamic Explainer (Kinetic motion graphics, sound effects on cuts)",
+                "🔥 MrBeast High-Energy (Ultra-fast pacing, zooms, visual popups)",
+                "💎 Clean Tech Review (Minimalist, cinematic 4K, crisp lower-thirds)",
+                "🎙️ Conversational Deep Dive (Breathing pauses, multi-cam talking head)",
+                "⚙️ Custom Creator Style"
+            ],
+            index=0
+        )
+        h_target_mins = st.slider("Target Duration Budget (Minutes)", 1.0, 30.0, 6.5, 0.5)
+        
+        opt_h1, opt_h2 = st.columns(2)
+        with opt_h1:
+            h_purge_retakes = st.checkbox("Purge Retakes & Stumbles", value=True, key="h_purge")
+        with opt_h2:
+            h_multicam = st.checkbox("Virtual Multi-Cam Zoom (1.12x)", value=True, key="h_multi")
+
+    with h_col2:
+        st.markdown("#### ⚡ Intro Hook & Outro Packaging")
+        with st.expander("🎯 1. Intro Motion Hook (0 - 5 Seconds)", expanded=True):
+            intro_head = st.text_input("Intro Headline", value="2026 REALITY TEST")
+            intro_sub = st.text_input("Intro Subtitle", value=f"Brutally Honest {prof_data['custom_niche']} Breakdown")
+            intro_sfx = st.selectbox("Intro Sound Effect", ["whoosh", "pop", "ding", "none"], index=0)
+
+        with st.expander("🔔 2. Outro & YouTube End Screen CTA", expanded=True):
+            outro_head = st.text_input("Outro CTA Headline", value="SUBSCRIBE FOR PART 2")
+            outro_handle = st.text_input("Channel Handle", value=prof_data["channel_handle"])
+            outro_sfx = st.selectbox("Outro Sound Effect", ["ding", "pop", "whoosh", "none"], index=0)
+
+    st.markdown("#### 🖼️ 3. Dynamic Visual Overlays & Graphic Callouts")
+    st.caption("Specify images, product photos, charts, or text callouts to appear while you are speaking about particular topics:")
+
+    if "custom_overlays_list" not in st.session_state:
+        st.session_state["custom_overlays_list"] = [
+            {
+                "keyword": "test",
+                "text": "REAL BENCHMARK DATA",
+                "image_path": "",
+                "position": "top_right",
+                "sfx": "pop"
+            },
+            {
+                "keyword": "price",
+                "text": "BEST VALUE PICK (2026)",
+                "image_path": "",
+                "position": "lower_third",
+                "sfx": "ding"
+            }
+        ]
+
+    ov_cols = st.columns([2, 3, 2, 2, 1])
+    ov_cols[0].markdown("**Trigger Keyword**")
+    ov_cols[1].markdown("**Image / Graphic Text**")
+    ov_cols[2].markdown("**Position**")
+    ov_cols[3].markdown("**Sound Effect**")
+    ov_cols[4].markdown("**Action**")
+
+    curr_overlays = []
+    for idx, ov in enumerate(st.session_state["custom_overlays_list"]):
+        c1, c2, c3, c4, c5 = st.columns([2, 3, 2, 2, 1])
+        with c1:
+            t_kw = st.text_input(f"Keyword #{idx+1}", value=ov["keyword"], key=f"kw_{idx}", label_visibility="collapsed")
+        with c2:
+            t_txt = st.text_input(f"Text #{idx+1}", value=ov["text"], key=f"txt_{idx}", label_visibility="collapsed")
+        with c3:
+            t_pos = st.selectbox(f"Pos #{idx+1}", ["top_right", "center", "lower_third"], index=["top_right", "center", "lower_third"].index(ov.get("position", "top_right")), key=f"pos_{idx}", label_visibility="collapsed")
+        with c4:
+            t_sfx = st.selectbox(f"SFX #{idx+1}", ["pop", "whoosh", "ding", "snap", "none"], index=["pop", "whoosh", "ding", "snap", "none"].index(ov.get("sfx", "pop")), key=f"sfx_{idx}", label_visibility="collapsed")
+        with c5:
+            if st.button("❌", key=f"del_ov_{idx}"):
+                st.session_state["custom_overlays_list"].pop(idx)
+                st.rerun()
+        curr_overlays.append(VisualEffectItem(
+            trigger_keyword_or_topic=t_kw,
+            text_content=t_txt,
+            position=t_pos,
+            sound_effect=t_sfx,
+            duration_sec=3.5
+        ))
+
+    if st.button("➕ Add Another Visual Overlay / Graphic Trigger"):
+        st.session_state["custom_overlays_list"].append({
+            "keyword": "drone",
+            "text": "MOTOR SPEC SHEET",
+            "image_path": "",
+            "position": "top_right",
+            "sfx": "pop"
+        })
+        st.rerun()
+
+    run_human_edit_btn = st.button("🎬 Render Real-Time Human-Edited Master (Ready for YouTube)", type="primary")
+
+    if run_human_edit_btn:
+        with st.spinner("Analyzing audio, cutting retakes, aligning spoken overlays, mixing SFX, and rendering master MP4..."):
+            outline_plan = VideoOutlinePlan(
+                video_title=h_title,
+                editorial_style=h_style,
+                enable_retake_purge=h_purge_retakes,
+                enable_multicam_zoom=h_multicam,
+                target_duration_mins=h_target_mins,
+                enable_intro_hook=True,
+                intro_headline=intro_head,
+                intro_subtitle=intro_sub,
+                intro_sfx=intro_sfx,
+                visual_effects=curr_overlays,
+                enable_outro_cta=True,
+                outro_headline=outro_head,
+                outro_channel_handle=outro_handle,
+                outro_sfx=outro_sfx
+            )
+
+            human_res = human_editor.edit_video_from_outline(
+                raw_video_path=target_raw_path,
+                outline=outline_plan,
+                language=pro_lang,
+                output_name=f"yt_master_{uuid.uuid4().hex[:6]}"
+            )
+            st.session_state["human_edit_result"] = human_res.model_dump()
+            st.success("🎉 Real-Time Human Edit Completed! Ready for Immediate YouTube Upload.")
+
+    if "human_edit_result" in st.session_state and st.session_state["human_edit_result"]:
+        hr = st.session_state["human_edit_result"]
+
+        st.markdown("### 📊 Production Transformation Summary")
+        hm1, hm2, hm3, hm4, hm5 = st.columns(5)
+        hm1.metric("Final Duration", hr["final_duration_formatted"], f"-{hr['time_saved_sec']}s trimmed")
+        hm2.metric("Overlays Placed", f"{hr['overlays_applied_count']} Callouts")
+        hm3.metric("SFX Cues Mixed", f"{hr['sfx_cues_rendered']} Audio Cues")
+        hm4.metric("Retakes Purged", f"{hr['retakes_purged_count']} Takes")
+        hm5.metric("Quality Score", f"{hr['quality_score']}/100", f"Grade {hr['quality_grade']}")
+
+        if os.path.exists(hr["rendered_youtube_ready_mp4"]):
+            st.markdown("#### 📺 In-Browser Video Player (Master Render)")
+            st.video(hr["rendered_youtube_ready_mp4"])
+
+            h_d1, h_d2, h_d3, h_d4 = st.columns(4)
+            with h_d1:
+                with open(hr["rendered_youtube_ready_mp4"], "rb") as f:
+                    st.download_button("⬇️ Download Master MP4", data=f.read(), file_name=os.path.basename(hr["rendered_youtube_ready_mp4"]), mime="video/mp4")
+            with h_d2:
+                if os.path.exists(hr["davinci_fcpxml_path"]):
+                    with open(hr["davinci_fcpxml_path"], "r", encoding="utf-8") as f:
+                        st.download_button("⬇️ Download DaVinci FCPXML", data=f.read(), file_name="human_master.fcpxml", mime="text/xml")
+            with h_d3:
+                if os.path.exists(hr["cmx_edl_path"]):
+                    with open(hr["cmx_edl_path"], "r", encoding="utf-8") as f:
+                        st.download_button("⬇️ Download CMX 3600 EDL", data=f.read(), file_name="human_cuts.edl", mime="text/plain")
+            with h_d4:
+                if os.path.exists(hr["subtitles_ass_path"]):
+                    with open(hr["subtitles_ass_path"], "r", encoding="utf-8") as f:
+                        st.download_button("⬇️ Download Subtitles (.ass)", data=f.read(), file_name="human_subtitles.ass", mime="text/plain")
+
+        st.markdown("#### 📝 Complete YouTube Upload Pack")
+        st.caption("Copy and paste directly into YouTube Studio when uploading your video:")
+        
+        yt_pack = hr["youtube_upload_pack"]
+        st.text_input("Optimized YouTube Video Title", value=yt_pack["title"])
+        st.text_area("Video Description with Timestamped Chapters", value=yt_pack["description"], height=160)
+        st.code(", ".join(yt_pack["tags"]), language="text")
+
+    st.divider()
+    st.subheader("🛠️ 3. Template Rough Assembly & Manual Timeline Tuning")
 
     # STEP 1: TEMPLATE & MEDIA INGESTION
     st.subheader("Step 1: Choose Video Edit Template & Media")
@@ -513,7 +792,7 @@ elif active_tab == "✂️ Smart Video Editor":
     with tcol2:
         default_media = st.session_state.get("active_downloaded_media", {}).get("video_path", "sample_input.mp4")
         media_input = st.text_input("Raw Media or Rough Cut File (MP4/WAV/MOV)", value=default_media)
-        media_lang = st.selectbox("Spoken Language", ["en", "ta", "hi"], index=0)
+        media_lang = st.text_input("Spoken Language Code (en / ta / hi / any)", value=prof_data["primary_language"])
         
         build_rough_btn = st.button("🔨 Build Template Rough Assembly", type="primary")
 
@@ -755,33 +1034,35 @@ elif active_tab == "🏋️ Large-Scale Training Lab":
     st.header("🏋️ Large-Scale Multi-Genre Training Lab")
     st.caption("Stress-test the system across 100s to 1,000s of multi-format videos, retrain iterative ML models, and evaluate persona adaptation.")
 
-    st.subheader("1. Multi-Genre & Multi-Format Dataset Coverage")
+    st.subheader("1. Multi-Genre & Multi-Format Dataset Coverage (Supporting Any Custom Niche)")
+    st.info(f"🌐 Actively connected to Creator Style DNA: Training will synthesize samples for **{prof_data['custom_niche']}** with tone **{prof_data['tone_of_voice']}**.")
+
     gcol1, gcol2 = st.columns([1, 1])
     with gcol1:
         st.markdown(
-            "**Supported Training Genres (8):**  \n"
-            "- Tech & Hardware • AI & Coding • Gaming • Personal Finance  \n"
-            "- Tamil Tech & Creator • Hindi Tech & Gadgets • Documentary Essays • Productivity & SaaS"
+            f"**Active Training Niche:** `{prof_data['custom_niche']}` (Freely typed by creator)  \n"
+            "- Plus broad coverage across Tech, Coding, Finance, Documentaries & Regional Vernacular."
         )
     with gcol2:
         st.markdown(
-            "**Supported Video Formats (5):**  \n"
-            "- Long-form 16:9 (6-12 min) • Viral Shorts 9:16 (Vertical)  \n"
-            "- Podcast Split (30-60 min) • Coding Screen Tutorial • Fast Talking Head"
+            "**Supported Video Formats:**  \n"
+            "- Long-form 16:9 • Viral Shorts 9:16 • Podcast Split • Screen Tutorial • Ultra Masterclass"
         )
 
     st.divider()
     st.subheader("2. Run Iterative Multi-Epoch Training Simulation")
-    bcol1, bcol2, bcol3 = st.columns(3)
+    bcol1, bcol2, bcol3, bcol4 = st.columns(4)
     with bcol1:
         bench_samples = st.slider("Dataset Volume (Videos)", min_value=100, max_value=1200, value=400, step=100)
     with bcol2:
         bench_epochs = st.slider("Training Epochs", min_value=2, max_value=6, value=4, step=1)
     with bcol3:
         target_user = st.text_input("Train Persona For", value=current_user_id)
+    with bcol4:
+        train_custom_genre = st.text_input("Training Genre / Niche", value=prof_data["custom_niche"], help="Type any custom genre to train models specifically on that topic space")
 
     if st.button("🚀 Run Large-Scale Iterative Training", type="primary"):
-        with st.spinner(f"Ingesting {bench_samples} videos, training Outlier ML across {bench_epochs} epochs, and adapting persona..."):
+        with st.spinner(f"Ingesting {bench_samples} videos for '{train_custom_genre}', training Outlier ML across {bench_epochs} epochs, and adapting persona..."):
             db = SessionLocal()
             try:
                 from studio.training.trainer_harness import IterativeTrainingHarness
@@ -790,10 +1071,11 @@ elif active_tab == "🏋️ Large-Scale Training Lab":
                     db=db,
                     n_samples=bench_samples,
                     n_epochs=bench_epochs,
-                    user_id=target_user
+                    user_id=target_user,
+                    custom_genre=train_custom_genre
                 )
                 st.session_state["benchmark_results"] = results
-                st.success(f"Training Complete! Ingested {bench_samples} videos over {bench_epochs} epochs.")
+                st.success(f"Training Complete! Ingested {bench_samples} videos for '{train_custom_genre}' over {bench_epochs} epochs.")
             finally:
                 db.close()
 
@@ -860,22 +1142,13 @@ elif active_tab == "📊 YouTube Algorithm & Studio Audit":
 
     acol1, acol2 = st.columns([1, 1])
     with acol1:
-        selected_genre = st.selectbox(
-            "Channel Genre / Primary Niche",
-            [
-                "Tech & AI Engineering",
-                "Coding, DevOps & Software",
-                "Personal Finance & Investing",
-                "Consumer Electronics & Gadgets",
-                "Tamil Tech & Vernacular Creator",
-                "Conversational Podcasts & Interviews",
-                "Cinematic Documentaries & Video Essays",
-                "Gaming & Entertainment"
-            ],
-            index=0
+        selected_genre = st.text_input(
+            "Channel Genre / Primary Niche (Freely Typed - No Presets)",
+            value=prof_data["custom_niche"],
+            help="Type any custom niche freely (e.g. Tamil Aerospace & Drone Technology, Indie Pixel Game Dev, Biohacking, etc.)"
         )
-        creator_interest = st.text_input("Your Specific Interest / Focus Area", value="Local AI Tools & Video Editing")
-        lang_choice = st.selectbox("Topic Language", ["en", "ta", "hi"], index=0)
+        creator_interest = st.text_input("Your Specific Interest / Focus Area", value=prof_data["custom_niche"])
+        lang_choice = st.text_input("Topic Language (en / ta / hi / any)", value=prof_data["primary_language"])
 
     with acol2:
         target_goal = st.radio(
@@ -900,7 +1173,7 @@ elif active_tab == "📊 YouTube Algorithm & Studio Audit":
                 count=topic_count
             )
             st.session_state["algo_suggestions"] = [s.model_dump() for s in suggestions]
-            st.success(f"Generated {len(suggestions)} algorithm-backed topics!")
+            st.success(f"Generated {len(suggestions)} algorithm-backed topics for '{selected_genre}'!")
 
     if "algo_suggestions" in st.session_state and st.session_state["algo_suggestions"]:
         suggs = st.session_state["algo_suggestions"]
@@ -919,6 +1192,12 @@ elif active_tab == "📊 YouTube Algorithm & Studio Audit":
                     f"- **Top Advertiser Sponsors:** {', '.join([f'`{sp}`' for sp in s['sponsorship_angles']])}  \n"
                     f"- **Affiliate Stacks:** {', '.join(s['affiliate_products'])}"
                 )
+
+                if st.button(f"⚡ Send #{idx} to Retention Scriptwriter & Idea Engine", key=f"algo_to_script_{idx}"):
+                    st.session_state["selected_idea_title"] = s["title"]
+                    st.session_state["selected_idea_lang"] = lang_choice
+                    st.session_state["selected_idea_niche"] = selected_genre
+                    st.success(f"Topic #{idx} sent to Retention Scriptwriter! Switch to '✍️ Retention Scriptwriter' in sidebar.")
                 st.divider()
 
     # ------------------------------------------
@@ -932,7 +1211,7 @@ elif active_tab == "📊 YouTube Algorithm & Studio Audit":
     aud_col1, aud_col2 = st.columns([2, 1])
     with aud_col1:
         if audit_source == "Official Channel Handle / ID":
-            target_channel = st.text_input("Enter YouTube Channel Handle or ID", value="@TamilTechOfficial")
+            target_channel = st.text_input("Enter YouTube Channel Handle or ID", value=prof_data["channel_handle"])
             studio_json_upload = None
         else:
             target_channel = "@custom_channel"
@@ -992,5 +1271,18 @@ elif active_tab == "📊 YouTube Algorithm & Studio Audit":
 
         st.text_area("Optimized Channel Description (SEO & Sponsor Ready)", value=ar["optimized_channel_description"], height=180)
         st.code(", ".join(ar["recommended_channel_keywords"]), language="text")
+
+        if st.button("🧬 Sync Channel SEO & Keywords into Creator Style DNA", type="primary"):
+            _db = SessionLocal()
+            try:
+                persona_engine.update_creator_dna(
+                    _db,
+                    current_user_id,
+                    channel_handle=ar["handle"]
+                )
+                st.success(f"Channel handle {ar['handle']} synchronized with your Creator Style DNA!")
+                st.rerun()
+            finally:
+                _db.close()
 
 

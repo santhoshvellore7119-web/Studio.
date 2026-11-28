@@ -32,18 +32,23 @@ class IterativeTrainingHarness:
         db: Session,
         n_samples: int = 500,
         n_epochs: int = 4,
-        user_id: str = "santhosh_creator"
+        user_id: str = "santhosh_creator",
+        custom_genre: str = None
     ) -> Dict[str, Any]:
         """
         Executes a rigorous multi-epoch training & evaluation cycle:
-        1. Ingests 100s to 1,000s of multi-genre video samples.
+        1. Ingests 100s to 1,000s of multi-genre video samples tailored to creator's custom genre.
         2. Fits & tunes Outlier ML weights across epochs.
         3. Measures R2 score, MAE, and viral outlier precision.
         4. Simulates user feedback loops to train the persona 'to a T'.
         5. Measures persona alignment convergence (clichés banned, catchphrases adopted, hook length matched).
         """
-        # 1. Ingest dataset across all genres and formats
-        dataset = self.generator.generate_dataset(n_samples=n_samples)
+        # Target persona profile
+        profile = self.persona_engine.get_or_create_profile(db, user_id=user_id)
+        target_genre = custom_genre or getattr(profile, "custom_niche", None)
+
+        # 1. Ingest dataset across formats and tailored to target genre
+        dataset = self.generator.generate_dataset(n_samples=n_samples, custom_genre=target_genre)
         
         # 80/20 train/test split
         split_idx = int(len(dataset) * 0.8)
@@ -52,9 +57,6 @@ class IterativeTrainingHarness:
 
         epoch_metrics = []
         dpo_pairs_accumulated = 0
-
-        # Target persona profile
-        profile = self.persona_engine.get_or_create_profile(db, user_id=user_id)
         target_hook_len = profile.avg_hook_words or 12
 
         for epoch in range(1, n_epochs + 1):

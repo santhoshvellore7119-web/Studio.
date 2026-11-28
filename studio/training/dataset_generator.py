@@ -82,18 +82,34 @@ class LargeScaleDatasetGenerator:
         "Gaming": ["Unreal Engine 5", "Ray Tracing Mod", "Cyberpunk Overhaul", "Esports Rig", "Handheld Gaming PC"]
     }
 
-    def generate_dataset(self, n_samples: int = 1000) -> List[Dict[str, Any]]:
-        """Generate N diverse video records across all genres and formats with realistic virality distribution."""
+    def generate_dataset(self, n_samples: int = 1000, custom_genre: str = None) -> List[Dict[str, Any]]:
+        """Generate N diverse video records across genres and formats, supporting any custom creator genre."""
         dataset = []
         now = datetime.datetime.utcnow()
 
-        for i in range(n_samples):
-            genre = random.choice(self.GENRES)
-            format_type = random.choice(self.FORMATS)
-            language = "ta" if "Tamil" in genre else ("hi" if "Hindi" in genre else "en")
+        custom_patterns = []
+        if custom_genre:
+            custom_patterns = [
+                f"Why 90% of {custom_genre} in 2026 is Completely Changing (Real Test)",
+                f"Building a Full {custom_genre} Workflow from Scratch Under $200",
+                f"I Tested Top 5 {custom_genre} Setups for 30 Days (Don't Buy Yet)",
+                f"The Hidden Secret Behind {custom_genre} Nobody is Talking About",
+                f"How I Automated My Entire {custom_genre} Pipeline in 2026",
+                f"Stop Doing {custom_genre} The Wrong Way: 3 Mistakes Killing Reach"
+            ]
 
-            item = random.choice(self.NOUN_POOLS.get(genre, ["Tech Tool"]))
-            patterns = self.TITLE_PATTERNS.get(genre, self.TITLE_PATTERNS["Tech & Hardware"])
+        for i in range(n_samples):
+            if custom_genre and random.random() < 0.60:
+                genre = custom_genre
+                item = custom_genre
+                patterns = custom_patterns
+            else:
+                genre = random.choice(self.GENRES)
+                item = random.choice(self.NOUN_POOLS.get(genre, ["Tech Tool"]))
+                patterns = self.TITLE_PATTERNS.get(genre, self.TITLE_PATTERNS["Tech & Hardware"])
+
+            format_type = random.choice(self.FORMATS)
+            language = "ta" if ("tamil" in genre.lower()) else ("hi" if ("hindi" in genre.lower()) else "en")
             title = random.choice(patterns).format(item=item)
 
             # Channel size: Log-uniform distribution from 1,000 to 2,000,000 subscribers

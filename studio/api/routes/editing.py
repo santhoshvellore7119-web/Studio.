@@ -18,6 +18,7 @@ from studio.edit_engine.media_downloader import MediaDownloader
 from studio.edit_engine.video_renderer import PhysicalVideoRenderer
 from studio.evaluation.benchmark_suite import ProductionEvaluator
 from studio.edit_engine.professional_editor import ProfessionalVideoEditor
+from studio.edit_engine.human_editor_engine import HumanVideoEditor, VideoOutlinePlan, VisualEffectItem
 
 router = APIRouter(prefix="/api/editing", tags=["Edit Engine"])
 
@@ -35,6 +36,7 @@ media_downloader = MediaDownloader()
 physical_renderer = PhysicalVideoRenderer()
 production_evaluator = ProductionEvaluator()
 pro_editor = ProfessionalVideoEditor()
+human_editor = HumanVideoEditor()
 
 
 class AnalyzeCutsRequest(BaseModel):
@@ -298,6 +300,25 @@ def process_professional_edit(req: ProfessionalEditRequest):
         enable_multicam_zoom=req.enable_multicam_zoom,
         output_name=req.output_name,
         language=req.language
+    )
+    return result.model_dump()
+
+
+class HumanEditRequest(BaseModel):
+    raw_video_path: str
+    outline: VideoOutlinePlan
+    language: str = "en"
+    output_name: Optional[str] = None
+
+
+@router.post("/human-edit")
+def process_human_edit(req: HumanEditRequest):
+    """Real-time YouTube human editor simulation: edits raw footage according to creative outline, effects, spoken overlays, and outro CTA."""
+    result = human_editor.edit_video_from_outline(
+        raw_video_path=req.raw_video_path,
+        outline=req.outline,
+        language=req.language,
+        output_name=req.output_name
     )
     return result.model_dump()
 

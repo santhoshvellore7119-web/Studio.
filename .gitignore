@@ -24,6 +24,8 @@ data/models/*
 !data/models/.gitkeep
 data/dpo_datasets/*
 !data/dpo_datasets/.gitkeep
+data/sfx/*
+!data/sfx/.gitkeep
 data/*.db
 data/*.sqlite3
 

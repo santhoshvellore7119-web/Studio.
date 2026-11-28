@@ -40,7 +40,7 @@ class IdeaGenerator:
 
         # Rank by highest Alpha Score
         scored_ideas.sort(key=lambda x: x["alpha_score"], reverse=True)
-        return scored_ideas
+        return scored_ideas[:count]
 
     def _query_llm(
         self,

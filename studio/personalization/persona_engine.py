@@ -18,6 +18,9 @@ class PersonaEngine:
                 user_id=user_id,
                 display_name=f"Creator ({user_id})",
                 channel_handle=f"@{user_id}",
+                custom_niche="Tech & AI Engineering",
+                target_audience="Creators, Developers & Tech Enthusiasts",
+                tone_of_voice="Conversational, sharp, punchy with colloquial tech slang",
                 primary_language="ta",
                 dialect_style="Conversational Spoken Tamil / Tanglish with Tech Slang",
                 target_wpm=160.0,
@@ -35,6 +38,67 @@ class PersonaEngine:
             db.add(profile)
             db.commit()
             db.refresh(profile)
+        else:
+            # Backwards compatibility check for newly added columns
+            changed = False
+            if not getattr(profile, "custom_niche", None):
+                profile.custom_niche = "Tech & AI Engineering"
+                changed = True
+            if not getattr(profile, "target_audience", None):
+                profile.target_audience = "Creators, Developers & Tech Enthusiasts"
+                changed = True
+            if not getattr(profile, "tone_of_voice", None):
+                profile.tone_of_voice = "Conversational, sharp, punchy with colloquial tech slang"
+                changed = True
+            if changed:
+                db.commit()
+                db.refresh(profile)
+        return profile
+
+    def update_creator_dna(
+        self,
+        db: Session,
+        user_id: str,
+        custom_niche: Optional[str] = None,
+        target_audience: Optional[str] = None,
+        tone_of_voice: Optional[str] = None,
+        primary_language: Optional[str] = None,
+        channel_handle: Optional[str] = None,
+        signature_catchphrases: Optional[List[str]] = None,
+        forbidden_words: Optional[List[str]] = None,
+        silence_threshold_sec: Optional[float] = None,
+        preferred_broll_pace: Optional[str] = None,
+        subtitle_font: Optional[str] = None,
+        subtitle_color: Optional[str] = None
+    ) -> CreatorProfile:
+        """Update creator's custom genre, voice, constraints, and editing preferences."""
+        profile = self.get_or_create_profile(db, user_id)
+        if custom_niche is not None:
+            profile.custom_niche = custom_niche.strip()
+        if target_audience is not None:
+            profile.target_audience = target_audience.strip()
+        if tone_of_voice is not None:
+            profile.tone_of_voice = tone_of_voice.strip()
+        if primary_language is not None:
+            profile.primary_language = primary_language.strip()
+        if channel_handle is not None:
+            profile.channel_handle = channel_handle.strip()
+        if signature_catchphrases is not None:
+            profile.signature_catchphrases = json.dumps(signature_catchphrases, ensure_ascii=False)
+        if forbidden_words is not None:
+            profile.forbidden_words = json.dumps(forbidden_words, ensure_ascii=False)
+        if silence_threshold_sec is not None:
+            profile.silence_threshold_sec = round(silence_threshold_sec, 3)
+        if preferred_broll_pace is not None:
+            profile.preferred_broll_pace = preferred_broll_pace
+        if subtitle_font is not None:
+            profile.subtitle_font = subtitle_font
+        if subtitle_color is not None:
+            profile.subtitle_color_primary = subtitle_color
+
+        profile.updated_at = datetime.datetime.utcnow()
+        db.commit()
+        db.refresh(profile)
         return profile
 
     def learn_from_edit(

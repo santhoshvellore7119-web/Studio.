@@ -199,6 +199,15 @@ def main():
     pro_parser.add_argument("--no-multicam", action="store_true", help="Disable 1.12x multi-cam zoom punch-ins")
     pro_parser.add_argument("--out", default=None, help="Output master video filename")
 
+    human_parser = subparsers.add_parser("human-edit", help="Real-time human YouTube editor simulation with intro hook, overlays, SFX, and outro")
+    human_parser.add_argument("--input", required=True, help="Path to raw recorded video file")
+    human_parser.add_argument("--title", default="YouTube Master Video", help="Video title")
+    human_parser.add_argument("--style", default="Vox Dynamic Explainer", help="Editorial style")
+    human_parser.add_argument("--target-mins", type=float, default=6.5, help="Target duration in minutes")
+    human_parser.add_argument("--intro-title", default="2026 REALITY TEST", help="Intro hook headline")
+    human_parser.add_argument("--outro-handle", default="@TamilTechOfficial", help="Channel handle for outro CTA")
+    human_parser.add_argument("--language", default="en", help="Language code")
+
     args = parser.parse_args()
 
     if args.command == "web":
@@ -335,6 +344,29 @@ def main():
         print(f"   • Rendered Master MP4: {res.rendered_master_mp4}")
         print(f"   • DaVinci Resolve Timeline: {res.davinci_fcpxml_path}")
         print(f"   • Badges: {', '.join(res.broadcast_badges)}")
+    elif args.command == "human-edit":
+        from studio.edit_engine.human_editor_engine import HumanVideoEditor, VideoOutlinePlan, VisualEffectItem
+        editor = HumanVideoEditor()
+        outline = VideoOutlinePlan(
+            video_title=args.title,
+            editorial_style=args.style,
+            target_duration_mins=args.target_mins,
+            intro_headline=args.intro_title,
+            outro_channel_handle=args.outro_handle
+        )
+        print("=" * 70)
+        print("🎬 REAL-TIME HUMAN YOUTUBE EDITOR ENGINE")
+        print(f"📁 Ingesting: {args.input} | Title: {args.title} | Style: {args.style}")
+        print("=" * 70)
+        res = editor.edit_video_from_outline(args.input, outline, language=args.language)
+        print(f"\n🎉 Edit Complete! Ready for YouTube Upload:")
+        print(f"   • Rendered Master MP4: {res.rendered_youtube_ready_mp4}")
+        print(f"   • Final Duration: {res.final_duration_formatted} ({res.final_duration_sec}s) | Saved: {res.time_saved_sec}s")
+        print(f"   • Overlays Applied: {res.overlays_applied_count} | SFX Cues: {res.sfx_cues_rendered}")
+        print(f"   • DaVinci Resolve Timeline: {res.davinci_fcpxml_path}")
+        print(f"   • Quality Grade: {res.quality_grade} ({res.quality_score}/100)")
+        print("\n[⏱️ YouTube Chapters & Timestamps]")
+        print(res.youtube_upload_pack["chapters_text"])
     elif args.command == "test":
         run_tests()
     else:

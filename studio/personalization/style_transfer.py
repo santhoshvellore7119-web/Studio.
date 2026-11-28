@@ -22,7 +22,9 @@ class StyleTransferInjector:
         context = (
             f"\n--- [CREATOR PERSONALIZATION DIRECTIVE: MATCH TO A T] ---\n"
             f"You are ghostwriting exclusively for: {profile.display_name} ({profile.channel_handle}).\n"
-            f"Dialect & Voice Style: {profile.dialect_style}.\n"
+            f"Custom Channel Niche: {getattr(profile, 'custom_niche', 'Tech & AI')}.\n"
+            f"Target Audience: {getattr(profile, 'target_audience', 'Creators & Enthusiasts')}.\n"
+            f"Tone of Voice: {getattr(profile, 'tone_of_voice', profile.dialect_style)}.\n"
             f"Target Hook Length: ~{profile.avg_hook_words} words (high punchiness, zero fluff).\n"
             f"Signature Catchphrases to blend naturally: [{sig_text}].\n\n"
             f"STRICT FORBIDDEN CONSTRAINTS (The creator ALWAYS deletes these):\n"
