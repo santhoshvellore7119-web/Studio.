@@ -1,0 +1,32 @@
+version: '3.8'
+
+services:
+  studio-web:
+    build: .
+    container_name: youtube_studio_web
+    command: python run_studio.py web
+    ports:
+      - "8501:8501"
+    volumes:
+      - ./data:/app/data
+    environment:
+      - OLLAMA_BASE_URL=http://host.docker.internal:11434
+      - DATABASE_URL=sqlite:////app/data/studio.db
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    restart: unless-stopped
+
+  studio-api:
+    build: .
+    container_name: youtube_studio_api
+    command: python run_studio.py api --host 0.0.0.0 --port 8000
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./data:/app/data
+    environment:
+      - OLLAMA_BASE_URL=http://host.docker.internal:11434
+      - DATABASE_URL=sqlite:////app/data/studio.db
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    restart: unless-stopped

@@ -1,0 +1,22 @@
+app_name: "Autonomous YouTube Studio"
+version: "1.0.0"
+debug: false
+
+# Storage
+database_url: "sqlite:///./data/studio.db"
+
+# LLM Inference
+ollama_base_url: "http://localhost:11434"
+ollama_model: "qwen3.5:4b"
+
+# Audio & Video
+target_lufs: -14.0
+silence_db_threshold: -32.0
+silence_min_duration_sec: 0.35
+
+# Supported Languages
+languages:
+  - "en"
+  - "ta"
+  - "hi"
+  - "es"

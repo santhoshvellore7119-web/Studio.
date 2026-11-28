@@ -1,0 +1,38 @@
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Pytest & Test Caches
+.pytest_cache/
+.cache/
+
+# Virtual Environments
+.venv/
+venv/
+env/
+ENV/
+
+# Data & Large Media Files
+data/raw_videos/*
+!data/raw_videos/.gitkeep
+data/exports/*
+!data/exports/.gitkeep
+data/cache/*
+!data/cache/.gitkeep
+data/models/*
+!data/models/.gitkeep
+data/dpo_datasets/*
+!data/dpo_datasets/.gitkeep
+data/*.db
+data/*.sqlite3
+
+# Environment Variables & Secrets
+.env
+.env.local
+*.local
+
+# OS Generated Files
+.DS_Store
+Thumbs.db
+desktop.ini
