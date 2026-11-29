@@ -31,7 +31,7 @@ from studio.evaluation.benchmark_suite import ProductionEvaluator
 from studio.idea_engine.algorithm_analyzer import YouTubeAlgorithmAnalyzer
 from studio.idea_engine.channel_studio_analyzer import ChannelStudioAnalyzer
 from studio.edit_engine.professional_editor import ProfessionalVideoEditor
-from studio.edit_engine.human_editor_engine import HumanVideoEditor, VideoOutlinePlan, VisualEffectItem
+from studio.edit_engine.human_editor_engine import HumanVideoEditor, VideoOutlinePlan, VisualEffectItem, CreativeBriefParser
 from studio.feedback_loop.diff_engine import ScriptDiffEngine
 from studio.feedback_loop.dpo_curator import DPOCurator
 from studio.feedback_loop.telemetry_sync import TelemetrySyncEngine
@@ -620,29 +620,105 @@ elif active_tab == "✂️ Smart Video Editor":
 
     st.divider()
     # ==========================================
-    # WORKFLOW B: REAL-TIME HUMAN YOUTUBE EDITOR (CUSTOM OUTLINE, OVERLAYS & SFX)
+    # WORKFLOW B: REAL-TIME HUMAN YOUTUBE EDITOR (CREATIVE PROMPT CANVAS & VISUAL CONTROLS)
     # ==========================================
-    st.subheader("🎬 2. Real-Time Human YouTube Editor (Creative Outline, Overlays & SFX)")
-    st.caption("Tell the AI editor exactly how your video should look: specify intro motion hooks, overlay images/graphics when you mention specific topics, sound effects (whoosh/pop/ding), and outro subscribe CTAs. Outputs a complete, YouTube-ready master.")
+    st.subheader("🎬 2. Real-Time Human YouTube Editor (Natural Language Prompt & Creative Outline)")
+    st.caption("Tell the AI editor in plain English, Tamil, or bullet points how you want the video to look. The engine extracts your creative direction, aligns spoken graphics with audio timestamps, and renders a professional YouTube master.")
+
+    # ----------------------------------------------------
+    # FREE-FORM DIRECTOR'S CREATIVE PROMPT CANVAS
+    # ----------------------------------------------------
+    st.markdown("#### 💬 Director's Creative Prompt Canvas (Free-Form Typing Area)")
+    st.caption("Type your vision naturally: describe visual pacing, intro hook headline, what graphics/text should pop up when you speak specific keywords, sound effects, and outro subscribe CTA.")
+
+    default_prompt_text = (
+        "Make this video feel like a Vox documentary under 8 minutes. "
+        "Start with an intro title '2026 AI REALITY CHECK' with a whoosh SFX. "
+        "Remove all my stumbles and hesitations with conversational breathing room. "
+        "When I mention 'offline', pop up a graphic on top right saying '100% LOCAL NEURAL ENGINE' with a pop sound. "
+        "When I say 'pipeline', show a lower-third callout saying 'REAL-TIME RENDER' with a ding sound. "
+        "Add dynamic zooms on cut points. "
+        f"Finish with a subscribe outro 'JOIN THE REVOLUTION' for {prof_data['channel_handle']} with a chime sound."
+    )
+
+    if "user_creative_prompt" not in st.session_state:
+        st.session_state["user_creative_prompt"] = default_prompt_text
+
+    brief_text = st.text_area(
+        "Director's Creative Instructions (Type in Plain Text)",
+        value=st.session_state["user_creative_prompt"],
+        height=115,
+        help="Type any natural language instructions. You can describe intro titles, keyword popup graphics, sound effects, pacing, duration limits, and outro CTAs."
+    )
+    st.session_state["user_creative_prompt"] = brief_text
+
+    pb_col1, pb_col2 = st.columns([1, 1])
+    with pb_col1:
+        parse_brief_btn = st.button("✨ Parse & Update Creative Controls Below", help="Parses your free-form instructions and updates the controls below so you can inspect and verify each part.")
+    with pb_col2:
+        quick_render_prompt_btn = st.button("🎬 Render Directly from Director's Prompt", type="primary", help="Immediately parses your prompt and renders the master video in one click.")
+
+    if parse_brief_btn:
+        parsed_plan = CreativeBriefParser.parse_prompt_to_plan(
+            prompt=brief_text,
+            default_title=st.session_state.get("selected_idea_title", f"Why 90% of {prof_data['custom_niche']} is Obsolete in 2026"),
+            default_handle=prof_data["channel_handle"],
+            default_niche=prof_data["custom_niche"]
+        )
+        st.session_state["parsed_plan"] = parsed_plan
+        st.session_state["h_style_val"] = parsed_plan.editorial_style
+        st.session_state["h_title_val"] = parsed_plan.video_title
+        st.session_state["intro_head_val"] = parsed_plan.intro_headline
+        st.session_state["intro_sub_val"] = parsed_plan.intro_subtitle
+        st.session_state["intro_sfx_val"] = parsed_plan.intro_sfx
+        st.session_state["outro_head_val"] = parsed_plan.outro_headline
+        st.session_state["outro_handle_val"] = parsed_plan.outro_channel_handle
+        st.session_state["outro_sfx_val"] = parsed_plan.outro_sfx
+        st.session_state["custom_overlays_list"] = [
+            {"keyword": fx.trigger_keyword_or_topic, "text": fx.text_content, "position": fx.position, "sfx": fx.sound_effect}
+            for fx in parsed_plan.visual_effects
+        ]
+        if parsed_plan.target_duration_mins:
+            st.session_state["h_target_mins_val"] = parsed_plan.target_duration_mins
+            st.session_state["h_dur_mode_val"] = "Set Target Minutes"
+        else:
+            st.session_state["h_dur_mode_val"] = "Full Polish (Keep All, Only Cut Retakes/Dead Air)"
+        st.success("🎉 Director's instructions parsed! Review and tweak the extracted parts below, or click Render.")
+        st.rerun()
+
+    st.markdown("---")
+    st.markdown("#### 🛠️ Verified Creative Controls (Inspect & Fine-Tune Each Part)")
 
     h_col1, h_col2 = st.columns([1, 1])
     with h_col1:
-        st.markdown("#### 📝 Creative Outline & Visual Style")
-        h_title = st.text_input("YouTube Video Title", value=st.session_state.get("selected_idea_title", f"Why 90% of {prof_data['custom_niche']} is Obsolete in 2026"))
-        h_style = st.selectbox(
-            "Editor Visual & Pacing Style",
-            [
-                "🚀 Vox Dynamic Explainer (Kinetic motion graphics, sound effects on cuts)",
-                "🔥 MrBeast High-Energy (Ultra-fast pacing, zooms, visual popups)",
-                "💎 Clean Tech Review (Minimalist, cinematic 4K, crisp lower-thirds)",
-                "🎙️ Conversational Deep Dive (Breathing pauses, multi-cam talking head)",
-                "⚙️ Custom Creator Style"
-            ],
-            index=0
-        )
-        h_dur_mode = st.radio("Target Video Duration Limit", ["Set Target Minutes", "Full Polish (Keep All, Only Cut Retakes/Dead Air)"], horizontal=True, key="h_dur_mode")
+        st.markdown("**Part 1: Visual Style & Pacing**")
+        default_h_title = st.session_state.get("h_title_val", st.session_state.get("selected_idea_title", f"Why 90% of {prof_data['custom_niche']} is Obsolete in 2026"))
+        h_title = st.text_input("YouTube Video Title", value=default_h_title)
+        
+        style_options = [
+            "🚀 Vox Dynamic Explainer (Kinetic motion graphics, sound effects on cuts)",
+            "🔥 MrBeast High-Energy (Ultra-fast pacing, zooms, visual popups)",
+            "💎 Clean Tech Review (Minimalist, cinematic 4K, crisp lower-thirds)",
+            "🎙️ Conversational Deep Dive (Breathing pauses, multi-cam talking head)",
+            "🎬 Cinematic Documentary (Video essay, atmospheric pacing)",
+            "⚙️ Custom Creator Style"
+        ]
+        curr_style = st.session_state.get("h_style_val", "Vox Dynamic Explainer")
+        style_idx = 0
+        for i, opt in enumerate(style_options):
+            if curr_style.lower() in opt.lower():
+                style_idx = i
+                break
+
+        h_style = st.selectbox("Editor Visual & Pacing Style", style_options, index=style_idx)
+        
+        dur_modes = ["Set Target Minutes", "Full Polish (Keep All, Only Cut Retakes/Dead Air)"]
+        default_dur_mode = st.session_state.get("h_dur_mode_val", "Set Target Minutes")
+        h_dur_mode = st.radio("Target Video Duration Limit", dur_modes, index=dur_modes.index(default_dur_mode) if default_dur_mode in dur_modes else 0, horizontal=True, key="h_dur_mode")
+        
         if h_dur_mode == "Set Target Minutes":
-            h_target_mins = st.number_input("Target Duration Budget (Minutes)", min_value=0.5, max_value=180.0, value=8.5, step=0.5, key="h_target_mins")
+            default_mins = float(st.session_state.get("h_target_mins_val", 8.5))
+            h_target_mins = st.number_input("Target Duration Budget (Minutes)", min_value=0.5, max_value=180.0, value=default_mins, step=0.5, key="h_target_mins")
         else:
             h_target_mins = None
         
@@ -653,18 +729,22 @@ elif active_tab == "✂️ Smart Video Editor":
             h_multicam = st.checkbox("Virtual Multi-Cam Zoom (1.12x)", value=True, key="h_multi")
 
     with h_col2:
-        st.markdown("#### ⚡ Intro Hook & Outro Packaging")
+        st.markdown("**Part 2: Intro Hook & Outro Packaging**")
         with st.expander("🎯 1. Intro Motion Hook (0 - 5 Seconds)", expanded=True):
-            intro_head = st.text_input("Intro Headline", value="2026 REALITY TEST")
-            intro_sub = st.text_input("Intro Subtitle", value=f"Brutally Honest {prof_data['custom_niche']} Breakdown")
-            intro_sfx = st.selectbox("Intro Sound Effect", ["whoosh", "pop", "ding", "none"], index=0)
+            intro_head = st.text_input("Intro Headline", value=st.session_state.get("intro_head_val", "2026 REALITY TEST"))
+            intro_sub = st.text_input("Intro Subtitle", value=st.session_state.get("intro_sub_val", f"Brutally Honest {prof_data['custom_niche']} Breakdown"))
+            sfx_opts = ["whoosh", "pop", "ding", "none"]
+            curr_intro_sfx = st.session_state.get("intro_sfx_val", "whoosh")
+            intro_sfx = st.selectbox("Intro Sound Effect", sfx_opts, index=sfx_opts.index(curr_intro_sfx) if curr_intro_sfx in sfx_opts else 0)
 
         with st.expander("🔔 2. Outro & YouTube End Screen CTA", expanded=True):
-            outro_head = st.text_input("Outro CTA Headline", value="SUBSCRIBE FOR PART 2")
-            outro_handle = st.text_input("Channel Handle", value=prof_data["channel_handle"])
-            outro_sfx = st.selectbox("Outro Sound Effect", ["ding", "pop", "whoosh", "none"], index=0)
+            outro_head = st.text_input("Outro CTA Headline", value=st.session_state.get("outro_head_val", "SUBSCRIBE FOR PART 2"))
+            outro_handle = st.text_input("Channel Handle", value=st.session_state.get("outro_handle_val", prof_data["channel_handle"]))
+            outro_sfx_opts = ["ding", "pop", "whoosh", "none"]
+            curr_outro_sfx = st.session_state.get("outro_sfx_val", "ding")
+            outro_sfx = st.selectbox("Outro Sound Effect", outro_sfx_opts, index=outro_sfx_opts.index(curr_outro_sfx) if curr_outro_sfx in outro_sfx_opts else 0)
 
-    st.markdown("#### 🖼️ 3. Dynamic Visual Overlays & Graphic Callouts")
+    st.markdown("**Part 3: Dynamic Visual Overlays & Graphic Callouts**")
     st.caption("Specify images, product photos, charts, or text callouts to appear while you are speaking about particular topics:")
 
     if "custom_overlays_list" not in st.session_state:
@@ -717,8 +797,8 @@ elif active_tab == "✂️ Smart Video Editor":
 
     if st.button("➕ Add Another Visual Overlay / Graphic Trigger"):
         st.session_state["custom_overlays_list"].append({
-            "keyword": "drone",
-            "text": "MOTOR SPEC SHEET",
+            "keyword": "pipeline",
+            "text": "REAL-TIME TIMELINE RENDER",
             "image_path": "",
             "position": "top_right",
             "sfx": "pop"
@@ -727,24 +807,34 @@ elif active_tab == "✂️ Smart Video Editor":
 
     run_human_edit_btn = st.button("🎬 Render Real-Time Human-Edited Master (Ready for YouTube)", type="primary")
 
-    if run_human_edit_btn:
+    if run_human_edit_btn or quick_render_prompt_btn:
         with st.spinner("Analyzing audio, cutting retakes, aligning spoken overlays, mixing SFX, and rendering master MP4..."):
-            outline_plan = VideoOutlinePlan(
-                video_title=h_title,
-                editorial_style=h_style,
-                enable_retake_purge=h_purge_retakes,
-                enable_multicam_zoom=h_multicam,
-                target_duration_mins=h_target_mins,
-                enable_intro_hook=True,
-                intro_headline=intro_head,
-                intro_subtitle=intro_sub,
-                intro_sfx=intro_sfx,
-                visual_effects=curr_overlays,
-                enable_outro_cta=True,
-                outro_headline=outro_head,
-                outro_channel_handle=outro_handle,
-                outro_sfx=outro_sfx
-            )
+            if quick_render_prompt_btn and not run_human_edit_btn:
+                # Direct render from prompt
+                outline_plan = CreativeBriefParser.parse_prompt_to_plan(
+                    prompt=brief_text,
+                    default_title=st.session_state.get("selected_idea_title", f"Why 90% of {prof_data['custom_niche']} is Obsolete in 2026"),
+                    default_handle=prof_data["channel_handle"],
+                    default_niche=prof_data["custom_niche"]
+                )
+            else:
+                outline_plan = VideoOutlinePlan(
+                    video_title=h_title,
+                    editorial_style=h_style,
+                    enable_retake_purge=h_purge_retakes,
+                    enable_multicam_zoom=h_multicam,
+                    target_duration_mins=h_target_mins,
+                    user_prompt_instruction=brief_text,
+                    enable_intro_hook=True,
+                    intro_headline=intro_head,
+                    intro_subtitle=intro_sub,
+                    intro_sfx=intro_sfx,
+                    visual_effects=curr_overlays,
+                    enable_outro_cta=True,
+                    outro_headline=outro_head,
+                    outro_channel_handle=outro_handle,
+                    outro_sfx=outro_sfx
+                )
 
             human_res = human_editor.edit_video_from_outline(
                 raw_video_path=target_raw_path,
@@ -754,6 +844,7 @@ elif active_tab == "✂️ Smart Video Editor":
             )
             st.session_state["human_edit_result"] = human_res.model_dump()
             st.success("🎉 Real-Time Human Edit Completed! Ready for Immediate YouTube Upload.")
+            st.rerun()
 
     if "human_edit_result" in st.session_state and st.session_state["human_edit_result"]:
         hr = st.session_state["human_edit_result"]

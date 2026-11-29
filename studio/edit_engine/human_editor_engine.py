@@ -32,10 +32,11 @@ class VisualEffectItem(BaseModel):
 class VideoOutlinePlan(BaseModel):
     video_title: str = "YouTube Master Video"
     editorial_style: str = "Vox Dynamic Explainer"  # Vox Dynamic Explainer, MrBeast High-Energy, Cinematic Tech Review, Minimalist Clean
-    pacing_tightness: str = "high_retention"        # high_retention, hyper_fast, relaxed_cinematic
+    pacing_tightness: str = "conversational_human"  # conversational_human, high_retention, hyper_fast, relaxed_cinematic
     enable_retake_purge: bool = True
     enable_multicam_zoom: bool = True
     target_duration_mins: Optional[float] = None
+    user_prompt_instruction: Optional[str] = None
     
     # Intro Packaging
     enable_intro_hook: bool = True
@@ -53,6 +54,149 @@ class VideoOutlinePlan(BaseModel):
     outro_channel_handle: str = "@TamilTechOfficial"
     outro_accent_color: str = "#FF0055"
     outro_sfx: str = "ding"
+
+
+class CreativeBriefParser:
+    """Parses a natural language creator prompt (free-form typing area)
+    into a structured, executable VideoOutlinePlan.
+    Supports English, Tamil, bullet points, and conversational director instructions.
+    """
+
+    @classmethod
+    def parse_prompt_to_plan(
+        cls,
+        prompt: str,
+        default_title: str = "YouTube Master Video",
+        default_handle: str = "@Creator",
+        default_niche: str = "General"
+    ) -> VideoOutlinePlan:
+        p = prompt.strip()
+        pl = p.lower()
+
+        # 1. Video Title
+        title_m = re.search(r'(?:title|video title|called|titled)[:\s]*[\'\"“”]?([^\'\"“”\n\r]+)[\'\"“”]?', p, re.I)
+        video_title = title_m.group(1).strip() if (title_m and len(title_m.group(1).strip()) > 3) else default_title
+
+        # 2. Editorial Style
+        style = "Vox Dynamic Explainer"
+        if any(w in pl for w in ["mrbeast", "high energy", "fast paced", "kinetic", "வேகமான"]):
+            style = "MrBeast High-Energy"
+        elif any(w in pl for w in ["cinematic", "documentary", "essay", "video essay", "ஆவணப்படம்"]):
+            style = "Cinematic Documentary"
+        elif any(w in pl for w in ["minimal", "clean", "tech review"]):
+            style = "Clean Tech Review"
+        elif any(w in pl for w in ["conversational", "deep dive", "talking head", "podcast"]):
+            style = "Conversational Deep Dive"
+
+        # 3. Pacing Tightness
+        pacing = "conversational_human"
+        if any(w in pl for w in ["jump cut", "hyper fast", "aggressive cut", "breathless"]):
+            pacing = "hyper_fast"
+        elif any(w in pl for w in ["relaxed", "slow", "cinematic pace", "பொறுமையாக"]):
+            pacing = "relaxed_cinematic"
+
+        # 4. Target Duration Limit
+        dur_m = re.search(r'(?:under|around|about|limit|within|target|for)?\s*(\d+(?:\.\d+)?)\s*(?:mins?|minutes?|m\b|நிமிட\w*)', p, re.I)
+        target_mins = float(dur_m.group(1)) if dur_m else None
+        if any(w in pl for w in ["full polish", "keep all", "entire footage", "no cut content", "முழுப் பாலிஷ்", "முழுவதுமாக"]):
+            target_mins = None
+
+        # 5. Stumbles & Multi-cam Zooms
+        purge_retakes = not any(w in pl for w in ["keep stumbles", "don't cut stumbles", "no cut retakes", "keep mistakes"])
+        multicam_zoom = not any(w in pl for w in ["no zoom", "disable zoom", "single cam", "no punch-in"])
+
+        # 6. Intro Hook
+        enable_intro = not any(w in pl for w in ["no intro", "skip intro", "without intro", "இன்ட்ரோ வேண்டாம்"])
+        intro_m = re.search(r'(?:intro|hook|start with|open with|ஆரம்பத்தில்|தலைப்பு)[^\'\"“”]*[\'\"“”]([^\'\"“”]+)[\'\"“”]', p, re.I)
+        intro_head = intro_m.group(1).strip() if intro_m else "2026 REALITY TEST"
+
+        intro_sfx = "whoosh"
+        sub_intro = pl[:150]
+        if "ding" in sub_intro or "chime" in sub_intro: intro_sfx = "ding"
+        elif "pop" in sub_intro: intro_sfx = "pop"
+        elif "none" in sub_intro or "no sfx" in sub_intro or "no sound" in sub_intro: intro_sfx = "none"
+
+        sub_m = re.search(r'subtitle[^\'\"“”]*[\'\"“”]([^\'\"“”]+)[\'\"“”]', p, re.I)
+        intro_sub = sub_m.group(1).strip() if sub_m else f"Brutally Honest {default_niche} Breakdown"
+
+        # 7. Dynamic Visual Overlays
+        overlays = []
+        clauses = re.split(r'[\n\.\;\!\?]', p)
+        for clause in clauses:
+            cl = clause.strip()
+            if not cl:
+                continue
+
+            # Check if clause contains overlay trigger instructions
+            if any(w in cl.lower() for w in ["when", "if", "whenever", "keyword", "trigger", "mention", "say", "talk about", "பேசும்போது", "சொல்லும்போது"]):
+                kw_match = re.search(r"(?:mention|say|talk about|discuss|keyword|trigger|பேசும்போது|சொல்லும்போது)?\s*[\'\"“”]([a-zA-Z0-9_\-\s]+)[\'\"“”]", cl, re.I)
+                if not kw_match:
+                    continue
+                kw = kw_match.group(1).strip().lower()
+
+                post_kw = cl[kw_match.end():]
+                text_match = re.search(r"[\'\"“”]([^\'\"“”]+)[\'\"“”]", post_kw)
+                txt = text_match.group(1).strip() if text_match else kw.upper()
+
+                pos = "top_right"
+                if any(w in cl.lower() for w in ["lower", "third", "bottom", "கீழே"]):
+                    pos = "lower_third"
+                elif any(w in cl.lower() for w in ["center", "middle", "நடுவில்"]):
+                    pos = "center"
+
+                sfx = "pop"
+                if "whoosh" in cl.lower(): sfx = "whoosh"
+                elif "ding" in cl.lower() or "chime" in cl.lower(): sfx = "ding"
+                elif "snap" in cl.lower(): sfx = "snap"
+                elif "none" in cl.lower() or "no sound" in cl.lower() or "no sfx" in cl.lower(): sfx = "none"
+
+                overlays.append(VisualEffectItem(
+                    trigger_keyword_or_topic=kw,
+                    text_content=txt,
+                    position=pos,
+                    sound_effect=sfx,
+                    duration_sec=3.5
+                ))
+
+        # Default overlays if none detected
+        if not overlays:
+            overlays = [
+                VisualEffectItem(trigger_keyword_or_topic="test", text_content="REAL BENCHMARK DATA", position="top_right", sound_effect="pop"),
+                VisualEffectItem(trigger_keyword_or_topic="ai", text_content="100% OFFLINE NEURAL ENGINE", position="lower_third", sound_effect="ding")
+            ]
+
+        # 8. Outro Packaging
+        enable_outro = not any(w in pl for w in ["no outro", "skip outro", "without outro", "அவுட்ரோ வேண்டாம்"])
+        outro_m = re.search(r'(?:outro|finish with|end with|subscribe|இறுதியில்)[^\'\"“”]*[\'\"“”]([^\'\"“”]+)[\'\"“”]', p, re.I)
+        outro_head = outro_m.group(1).strip() if outro_m else "SUBSCRIBE FOR PART 2"
+
+        handle_m = re.search(r'(@[a-zA-Z0-9_]+)', p)
+        channel_handle = handle_m.group(1).strip() if handle_m else default_handle
+
+        outro_sfx = "ding"
+        sub_outro = pl[-150:]
+        if "whoosh" in sub_outro: outro_sfx = "whoosh"
+        elif "pop" in sub_outro: outro_sfx = "pop"
+        elif "none" in sub_outro: outro_sfx = "none"
+
+        return VideoOutlinePlan(
+            video_title=video_title,
+            editorial_style=style,
+            pacing_tightness=pacing,
+            enable_retake_purge=purge_retakes,
+            enable_multicam_zoom=multicam_zoom,
+            target_duration_mins=target_mins,
+            user_prompt_instruction=p,
+            enable_intro_hook=enable_intro,
+            intro_headline=intro_head,
+            intro_subtitle=intro_sub,
+            intro_sfx=intro_sfx,
+            visual_effects=overlays,
+            enable_outro_cta=enable_outro,
+            outro_headline=outro_head,
+            outro_channel_handle=channel_handle,
+            outro_sfx=outro_sfx
+        )
 
 
 class HumanEditMasterResult(BaseModel):
@@ -277,6 +421,31 @@ class HumanVideoEditor:
             quality_grade=eval_report.grade,
             broadcast_badges=eval_report.badges
         )
+
+    def edit_video_from_prompt(
+        self,
+        raw_video_path: str,
+        user_prompt: str,
+        default_title: str = "YouTube Master Video",
+        default_handle: str = "@Creator",
+        default_niche: str = "General",
+        language: str = "en",
+        output_name: Optional[str] = None
+    ) -> Tuple[VideoOutlinePlan, HumanEditMasterResult]:
+        """Parses a natural language creator prompt and renders the master video."""
+        outline = CreativeBriefParser.parse_prompt_to_plan(
+            prompt=user_prompt,
+            default_title=default_title,
+            default_handle=default_handle,
+            default_niche=default_niche
+        )
+        result = self.edit_video_from_outline(
+            raw_video_path=raw_video_path,
+            outline=outline,
+            language=language,
+            output_name=output_name
+        )
+        return outline, result
 
     def _render_master_with_effects(
         self,
