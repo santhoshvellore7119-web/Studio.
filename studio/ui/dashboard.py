@@ -348,36 +348,65 @@ elif active_tab == "💡 Idea Engine & Outlier ML":
                 st.warning("⚠️ Below average curiosity density. Consider adding urgency, numbers, or contrast.")
 
     st.divider()
-    st.subheader("3. Algorithmic Idea Generation (Freely Typed Niche & Audience)")
-    icol1, icol2, icol3 = st.columns(3)
-    with icol1:
-        gen_topic = st.text_input("Core Topic", value=st.session_state.get("selected_idea_topic", prof_data["custom_niche"]))
-        gen_niche = st.text_input("Niche / Genre (Freely Typed)", value=st.session_state.get("selected_idea_niche", prof_data["custom_niche"]))
-    with icol2:
-        gen_lang = st.text_input("Language Code (en / ta / hi / any)", value=st.session_state.get("selected_idea_lang", prof_data["primary_language"]))
-        gen_audience = st.text_input("Audience", value=prof_data["target_audience"])
-    with icol3:
-        gen_count = st.slider("Ideas Count", 3, 10, 4)
+    st.subheader("3. 🌌 Universal Idea Engine & Free-Form Brainstormer (Any Topic / Wild Thought)")
+    st.caption("Brainstorm ideas about ANYTHING on your mind—science, health, finance, history, cinema, mysteries, crazy challenges, philosophy, cooking, DIY, or wild shower thoughts. No boundaries or locked niches.")
 
-    if st.button("🚀 Generate Data-Backed Ideas", type="primary"):
-        with st.spinner("Querying LLM & ranking via Outlier Scorer..."):
+    bcol1, bcol2 = st.columns([2, 1])
+    with bcol1:
+        gen_topic = st.text_area(
+            "What's on your mind? (Type literally anything: question, thought, hobby, story premise, product, or challenge)",
+            value=st.session_state.get("selected_idea_topic", "Why do ancient temples have acoustic secrets modern engineers can't replicate?"),
+            height=85,
+            help="Type ANY raw thought, question, or niche: e.g. 'Can you build muscle with only eggs?', 'Chola Navy', 'Is college dead in 2026?', 'Coffee brewing science', 'Quantum computing paradox', 'Restoring abandoned cars', etc."
+        )
+    with bcol2:
+        gen_niche = st.text_input("Domain / Category (Optional / Freely Typed)", value=st.session_state.get("selected_idea_niche", "General & Curiosities"))
+        gen_lang = st.text_input("Language Code (en / ta / hi / any)", value=st.session_state.get("selected_idea_lang", prof_data["primary_language"]))
+
+    bcol3, bcol4 = st.columns([1, 1])
+    with bcol3:
+        angle_choice = st.selectbox(
+            "Creative Angle & Intent Focus",
+            [
+                "🌐 Multi-Angle Expansion (Give me distinct perspectives: Mythbuster, Experiment, Story, Showdown, Warning)",
+                "🔥 Viral Curiosity Gap & Outliers (Maximized Browse Click Velocity)",
+                "💰 High Monetization & Sponsorships (Maximized RPM & Premium Brand Deals)",
+                "🎬 Deep Video Essay & Cinematic Storytelling",
+                "🧪 Hands-On Challenge & 30-Day Brutal Test"
+            ],
+            index=0
+        )
+    with bcol4:
+        gen_count = st.slider("Ideas Count", min_value=3, max_value=10, value=5)
+
+    if st.button("🚀 Brainstorm Outlier Ideas on This Topic", type="primary"):
+        with st.spinner("Analyzing curiosity density, synthesizing cross-domain angles, and scoring via Outlier ML..."):
             ideas = idea_generator.generate_ideas(
                 topic=gen_topic,
                 niche=gen_niche,
                 language=gen_lang,
-                audience=gen_audience,
-                count=gen_count
+                audience=prof_data["target_audience"],
+                count=gen_count,
+                angle_preference=angle_choice
             )
-            for idx, idea in enumerate(ideas, 1):
-                with st.expander(f"#{idx} [{idea['alpha_score']}x Alpha] {idea['title']}", expanded=(idx == 1)):
-                    st.markdown(f"**Angle:** {idea['angle']}")
-                    st.markdown(f"**Hook Premise:** {idea['hook_premise']}")
-                    st.markdown(f"**Recommended Format:** {idea['format']}")
-                    if st.button(f"Draft Script for #{idx}", key=f"draft_{idx}"):
+            st.session_state["brainstormed_ideas"] = ideas
+
+    if "brainstormed_ideas" in st.session_state and st.session_state["brainstormed_ideas"]:
+        ideas = st.session_state["brainstormed_ideas"]
+        st.markdown(f"### 🎯 Generated Outlier Concepts ({len(ideas)} Ideas)")
+        for idx, idea in enumerate(ideas, 1):
+            with st.expander(f"#{idx} [{idea['alpha_score']}x Alpha] {idea['title']}", expanded=(idx <= 2)):
+                st.markdown(f"**🎯 Angle:** `{idea['angle']}` | **💰 Target RPM:** `{idea.get('target_rpm', '$14 - $30 RPM')}`")
+                st.markdown(f"**⚡ Hook Premise (0–15s):** {idea['hook_premise']}")
+                st.markdown(f"**📹 Recommended Format & Visuals:** {idea['format']}")
+                
+                draft_col1, draft_col2 = st.columns([1, 3])
+                with draft_col1:
+                    if st.button(f"✍️ Draft Script for #{idx}", key=f"draft_{idx}"):
                         st.session_state["selected_idea_title"] = idea["title"]
                         st.session_state["selected_idea_lang"] = idea["language"]
                         st.session_state["selected_idea_niche"] = idea["niche"]
-                        st.success("Title transferred to Scriptwriter tab! Click on '✍️ Retention Scriptwriter' in sidebar.")
+                        st.success("Title transferred to Scriptwriter tab! Click '✍️ Retention Scriptwriter' in sidebar.")
 
 # ==========================================
 # TAB 2: RETENTION SCRIPTWRITER

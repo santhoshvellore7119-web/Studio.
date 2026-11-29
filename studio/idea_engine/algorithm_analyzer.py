@@ -226,6 +226,30 @@ class YouTubeAlgorithmAnalyzer:
         rpm = round(genre_profile.base_rpm_usd * multiplier, 2)
         return rpm
 
+    @staticmethod
+    def detect_interest_domain(text: str) -> str:
+        """Detects the broad subject domain of any freely typed topic or thought."""
+        t = text.lower()
+        if any(w in t for w in ["diet", "food", "cook", "recipe", "workout", "gym", "muscle", "fat", "sleep", "health", "fasting", "nutrition", "running", "fitness", "body", "wellness"]):
+            return "health_fitness"
+        if any(w in t for w in ["money", "invest", "stock", "crypto", "business", "side hustle", "passive", "wealth", "tax", "real estate", "earn", "income", "salary", "rich", "job"]):
+            return "finance_business"
+        if any(w in t for w in ["history", "ancient", "mystery", "empire", "war", "pyramid", "chola", "conspiracy", "archaeology", "secret", "island", "planet", "temple", "civilization"]):
+            return "history_mystery"
+        if any(w in t for w in ["physics", "space", "quantum", "astronomy", "rocket", "energy", "chemistry", "biology", "atom", "universe", "science", "star", "black hole"]):
+            return "science_space"
+        if any(w in t for w in ["movie", "film", "game", "gaming", "anime", "series", "actor", "cinema", "director", "lore", "character", "soundtrack"]):
+            return "cinema_gaming"
+        if any(w in t for w in ["habit", "brain", "focus", "psychology", "mindset", "procrastination", "motivation", "discipline", "anxiety", "dopamine", "meditation"]):
+            return "psychology_growth"
+        if any(w in t for w in ["build", "diy", "car", "restore", "craft", "woodworking", "mechanic", "drawing", "art", "music", "repair"]):
+            return "diy_auto_crafts"
+        if any(w in t for w in ["travel", "survive", "country", "challenge", "cheap", "expensive", "lifestyle", "living", "flight", "nomad"]):
+            return "travel_lifestyle"
+        if any(w in t for w in ["tech", "phone", "pc", "laptop", "camera", "software", "ai", "coding", "code", "app", "gpu", "apple", "gadget", "keyboard"]):
+            return "tech_gadgets"
+        return "general_curiosity"
+
     def suggest_algorithm_topics(
         self,
         genre: str,
@@ -234,82 +258,97 @@ class YouTubeAlgorithmAnalyzer:
         target_goal: str = "balanced",  # "faster_reach", "high_remuneration", "balanced"
         count: int = 5
     ) -> List[AlgorithmTopicSuggestion]:
-        """Generates algorithm-optimized topics tailored to creator's genre and specific interest,
-
+        """Generates algorithm-optimized topics tailored to creator's genre and specific interest across ANY domain,
         ranked by velocity (faster reach) and high remuneration (RPM/sponsorships).
         """
         prof = self.get_genre_profile(genre)
-        clean_interest = interest.strip() or "Tech & Tools"
+        clean_interest = interest.strip() or "Discoveries"
         is_tamil = language.lower() in ["ta", "tamil"]
+        domain = self.detect_interest_domain(f"{genre} {clean_interest}")
 
-        # Topic Blueprints combining High Reach Psychology + High Commercial Intent
+        # Domain-aware blueprints & monetization angles
         blueprints = []
         if is_tamil:
-            blueprints = [
-                {
-                    "title": f"₹15,000-க்கு {clean_interest}: 2026 Reality Test! (வாங்கலாமா?)",
-                    "traffic": "Browse & Suggested",
-                    "hook": "Reality check on budget gear with direct buying verdict."
-                },
-                {
-                    "title": f"{clean_interest} மூலம் மாதம் ₹50,000 சம்பாதிக்க முடியுமா? முழு விளக்கம்",
-                    "traffic": "YouTube Search & SEO",
-                    "hook": "High commercial intent case study and monetization roadmap."
-                },
-                {
-                    "title": f"{clean_interest} இனி யாரும் வாங்காதீங்க! இந்த உண்மை தெரிஞ்சா அதிர்ச்சி ஆவீங்க",
-                    "traffic": "Browse & Suggested",
-                    "hook": "Contrarian warning hook driving instant click-through curiosity."
-                },
-                {
-                    "title": f"Top 5 {clean_interest} AI Tools 2026: நேரம் 10 மடங்கு மிச்சமாகும்!",
-                    "traffic": "YouTube Search & SEO",
-                    "hook": "Curated productivity listicle with high software affiliate value."
-                },
-                {
-                    "title": f"இனி {clean_interest} தேவையில்லையா? Big Tech ரகசியம் Exposed!",
-                    "traffic": "Browse & Suggested",
-                    "hook": "Industry disruption breakdown with high audience retention."
-                },
-                {
-                    "title": f"{clean_interest} vs High-End Setup: எது Best? (நேர்மையான ஒப்பீடு)",
-                    "traffic": "YouTube Search & SEO",
-                    "hook": "Direct comparison with buyer affiliate links in description."
-                }
-            ]
+            if domain == "health_fitness":
+                blueprints = [
+                    {"title": f"30 நாட்கள் தொடர்ந்து {clean_interest}: உடலில் நடந்த ஆச்சரிய மாற்றம்! (Real Test)", "traffic": "Browse & Suggested", "hook": "Before/After health metrics in first 10 seconds."},
+                    {"title": f"{clean_interest} உண்மையில் நல்லதா? மருத்துவர்கள் எச்சரிக்கும் 3 உண்மைகள்", "traffic": "Browse & Suggested", "hook": "Contrarian warning hook busting popular fitness myths."},
+                    {"title": f"{clean_interest} தொடங்குவது எப்படி? ஆரம்பநிலையாளர்களுக்கான முழு வழிகாட்டி", "traffic": "YouTube Search & SEO", "hook": "High evergreen search potential with wellness sponsor angles."},
+                    {"title": f"{clean_interest} vs வழக்கமான உணவுகள்: எது உடல் எடையை குறைக்கும்?", "traffic": "YouTube Search & SEO", "hook": "Head-to-head comparison with high viewer retention."}
+                ]
+            elif domain == "finance_business":
+                blueprints = [
+                    {"title": f"{clean_interest} மூலம் மாதம் ₹50,000 சம்பாதிக்க முடியுமா? 2026 உண்மை நிலவரம்", "traffic": "YouTube Search & SEO", "hook": "Direct income proof and actionable roadmap within 15 seconds."},
+                    {"title": f"{clean_interest} முதலீடு செய்யும் முன் இதை கட்டாயம் பாருங்க! (பண இழப்பை தவிர்க்க)", "traffic": "Browse & Suggested", "hook": "Contrarian warning protecting beginners from costly financial traps."},
+                    {"title": f"₹5,000 முதலீட்டில் {clean_interest} தொடங்குவது எப்படி? முழு விளக்கம்", "traffic": "YouTube Search & SEO", "hook": "High-intent search tutorial attracting premium financial advertisers."},
+                    {"title": f"{clean_interest} பற்றி பணக்காரர்கள் மட்டுமே பின்பற்றும் 3 ரகசியங்கள்!", "traffic": "Browse & Suggested", "hook": "High curiosity browse title triggering instant click-through."}
+                ]
+            elif domain == "history_mystery":
+                blueprints = [
+                    {"title": f"{clean_interest} பற்றி யாருமே சொல்லாத அதிர்ச்சி உண்மைகள்! (Untold History)", "traffic": "Browse & Suggested", "hook": "Archival evidence and ancient maps breaking conventional history."},
+                    {"title": f"{clean_interest} எப்படி உலகை வியப்பில் ஆழ்த்தியது? ஒரு ஆழமான பார்வை", "traffic": "Browse & Suggested", "hook": "Atmospheric cinematic storytelling driving massive average view duration."},
+                    {"title": f"{clean_interest} மர்மம்: நவீன அறிவியலால் இன்னும் விளக்க முடியாத 3 விஷயங்கள்", "traffic": "Browse & Suggested", "hook": "Curiosity gap hooking both young and older demographics."}
+                ]
+            else:
+                blueprints = [
+                    {"title": f"{clean_interest}: 2026 Reality Test! (உண்மை என்னவென்று தெரிஞ்சுக்கோங்க)", "traffic": "Browse & Suggested", "hook": "Reality check on popular subject with direct honest verdict."},
+                    {"title": f"{clean_interest} செய்யும் முன் இதை கட்டாயம் பாருங்க! 3 பெரிய தவறுகள்", "traffic": "Browse & Suggested", "hook": "Contrarian warning hook driving instant click-through curiosity."},
+                    {"title": f"{clean_interest} பற்றி யாருமே சொல்லாத 5 முக்கிய ரகசியங்கள்!", "traffic": "YouTube Search & SEO", "hook": "Curated insightful breakdown with high retention value."},
+                    {"title": f"{clean_interest} vs மாற்று வழிகள்: எது சிறந்தது? (நேர்மையான ஒப்பீடு)", "traffic": "YouTube Search & SEO", "hook": "Direct comparison with buyer affiliate links in description."}
+                ]
         else:
-            blueprints = [
-                {
-                    "title": f"I Tested Top 7 {clean_interest} Tools for 30 Days (Don't Buy Until You Watch This)",
-                    "traffic": "Browse & Suggested",
-                    "hook": "30-day proof-of-work test creating extreme credibility and high affiliate conversion."
-                },
-                {
-                    "title": f"Why 90% of Creators Are Wrong About {clean_interest} in 2026",
-                    "traffic": "Browse & Suggested",
-                    "hook": "Contrarian industry teardown triggering broad recommendation browse velocity."
-                },
-                {
-                    "title": f"The Complete {clean_interest} Roadmap (From Beginner to $10,000/Mo)",
-                    "traffic": "YouTube Search & SEO",
-                    "hook": "High-value evergreen search tutorial attracting premium business advertisers."
-                },
-                {
-                    "title": f"{clean_interest} vs Modern Alternatives: Is It Still Worth It?",
-                    "traffic": "YouTube Search & SEO",
-                    "hook": "High commercial intent buyer guide capturing high-bid software ads."
-                },
-                {
-                    "title": f"I Stopped Using {clean_interest} (And What I Switched To Instead)",
-                    "traffic": "Browse & Suggested",
-                    "hook": "Personal transformation story driving massive browse feature click-through."
-                },
-                {
-                    "title": f"5 Free {clean_interest} APIs Every Developer Must Know in 2026",
-                    "traffic": "YouTube Search & SEO",
-                    "hook": "Resource compilation packed with developer SaaS sponsorship slots."
-                }
-            ]
+            if domain == "health_fitness":
+                blueprints = [
+                    {"title": f"I Tested {clean_interest} Every Day for 30 Days (Doctor Explains Results)", "traffic": "Browse & Suggested", "hook": "Show bloodwork and biometric before/after proof in the first 5 seconds."},
+                    {"title": f"The Dark Truth About {clean_interest} Nobody is Warning You About", "traffic": "Browse & Suggested", "hook": "Exposes hidden metabolic side effects or marketing lies mainstream influencers push."},
+                    {"title": f"Stop Doing {clean_interest} Like This: 3 Mistakes Ruining Your Progress", "traffic": "YouTube Search & SEO", "hook": "Calls out the exact technique flaw 90% of people make, then demonstrates the fix."},
+                    {"title": f"{clean_interest} vs Modern Alternatives: What Actually Prolongs Your Life?", "traffic": "YouTube Search & SEO", "hook": "Comparing popular longevity trends backed by peer-reviewed clinical studies."}
+                ]
+            elif domain == "finance_business":
+                blueprints = [
+                    {"title": f"The Brutally Honest Truth About {clean_interest} in 2026 (From $0 to $10k/Mo)", "traffic": "YouTube Search & SEO", "hook": "Open with actual verified income dashboards and tax receipts within 10 seconds."},
+                    {"title": f"Why 95% of Beginners Lose Money in {clean_interest} (Avoid These 3 Traps)", "traffic": "Browse & Suggested", "hook": "Reveals the predatory marketing schemes and hidden fees designed to trap newcomers."},
+                    {"title": f"I Invested in {clean_interest} for 1 Year: Here Are the Real Numbers", "traffic": "Browse & Suggested", "hook": "Comparing real portfolio return against index baselines with zero hype."},
+                    {"title": f"The {clean_interest} Masterclass: 5 Rules the Rich Follow Secretly", "traffic": "YouTube Search & SEO", "hook": "Breaks down institutional money movement and legal tax frameworks."}
+                ]
+            elif domain == "history_mystery":
+                blueprints = [
+                    {"title": f"The Mind-Bending Secret Behind {clean_interest} Historians Kept Hidden", "traffic": "Browse & Suggested", "hook": "Opens with an unsealed ancient archive or artifact that shatters the mainstream narrative."},
+                    {"title": f"How {clean_interest} Secretly Built an Empire Science Still Can't Explain", "traffic": "Browse & Suggested", "hook": "Explores the lost engineering marvels and logistical feats of antiquity."},
+                    {"title": f"The Rise and Tragic Fall of {clean_interest} (The Full Story)", "traffic": "Browse & Suggested", "hook": "Draws you into the psychological duel between rulers and unexpected betrayals."}
+                ]
+            elif domain == "science_space":
+                blueprints = [
+                    {"title": f"The Terrifying Reality of {clean_interest} That Breaks Modern Physics", "traffic": "Browse & Suggested", "hook": "Shows an anomalous astronomical observation or paradox that scientists can't resolve."},
+                    {"title": f"What Actually Happens if You Enter {clean_interest}? (Minute by Minute)", "traffic": "Browse & Suggested", "hook": "A visceral, scientifically accurate simulation of what a human observer experiences."},
+                    {"title": f"How {clean_interest} is About to Change Everything in 2026", "traffic": "YouTube Search & SEO", "hook": "Unveils the latest laboratory breakthrough ready to hit commercial production."}
+                ]
+            elif domain == "cinema_gaming":
+                blueprints = [
+                    {"title": f"The Genius Hidden Detail in {clean_interest} You Completely Missed", "traffic": "Browse & Suggested", "hook": "Freeze-frame a single pivotal scene that changes the entire meaning of the plot."},
+                    {"title": f"Why {clean_interest} Was Banned (Or Almost Canceled) Before Release", "traffic": "Browse & Suggested", "hook": "Uncovers the chaotic behind-the-scenes legal battle and director walkouts."},
+                    {"title": f"The Tragic Downfall of {clean_interest}: How Greed Ruined a Masterpiece", "traffic": "Browse & Suggested", "hook": "Contrasting beloved early releases with corporate monetization failures."}
+                ]
+            elif domain == "psychology_growth":
+                blueprints = [
+                    {"title": f"The Neuroscience of {clean_interest}: Why Your Brain Fails at It (And How to Fix It)", "traffic": "Browse & Suggested", "hook": "Explains the dopamine feedback loop in your brain with a clear magnetic visual."},
+                    {"title": f"How to Master {clean_interest} in Exactly 7 Days (Zero-Willpower Protocol)", "traffic": "YouTube Search & SEO", "hook": "A frictionless protocol backed by behavioral psychology and habit design."},
+                    {"title": f"I Quit Normal Routines for {clean_interest} (Here's What Happened)", "traffic": "Browse & Suggested", "hook": "Personal raw confession of productivity highs and emotional hurdles."}
+                ]
+            elif domain == "diy_auto_crafts":
+                blueprints = [
+                    {"title": f"I Restored This Ruined {clean_interest} from Scratch (48-Hour Time-Lapse)", "traffic": "Browse & Suggested", "hook": "Show the oxidized, broken original side-by-side with the flawless mirror finish."},
+                    {"title": f"Building {clean_interest} for Under $200 (Better Than the $2,000 Version?)", "traffic": "YouTube Search & SEO", "hook": "Buying budget raw materials and using smart jig designs to beat luxury brands."},
+                    {"title": f"5 Beginner Mistakes in {clean_interest} That Completely Ruin Your Project", "traffic": "YouTube Search & SEO", "hook": "Prevent dangerous or costly blunders before turning on the power tools."}
+                ]
+            else:
+                blueprints = [
+                    {"title": f"I Tested {clean_interest} for 30 Days (Don't Buy Until You Watch This Reality Test)", "traffic": "Browse & Suggested", "hook": "30-day proof-of-work test creating extreme credibility and high affiliate conversion."},
+                    {"title": f"Why 90% of People Are Wrong About {clean_interest} in 2026", "traffic": "Browse & Suggested", "hook": "Contrarian industry teardown triggering broad recommendation browse velocity."},
+                    {"title": f"The Complete {clean_interest} Masterclass (Beginner to Pro)", "traffic": "YouTube Search & SEO", "hook": "High-value evergreen search tutorial attracting premium business advertisers."},
+                    {"title": f"{clean_interest} vs Modern Alternatives: Is It Still Worth It?", "traffic": "YouTube Search & SEO", "hook": "High commercial intent buyer guide capturing high-bid software ads."},
+                    {"title": f"I Stopped Doing {clean_interest} (And What I Switched To Instead)", "traffic": "Browse & Suggested", "hook": "Personal transformation story driving massive browse feature click-through."}
+                ]
 
         results = []
         for bp in blueprints:
