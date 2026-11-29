@@ -52,12 +52,16 @@ class MultilingualTranscriber:
                                 "probability": round(w.probability, 3)
                             })
 
-                return {
-                    "language": info.language if hasattr(info, "language") else (language or "en"),
-                    "duration": info.duration if hasattr(info, "duration") else 0.0,
-                    "full_text": " ".join(full_text),
-                    "words": word_tokens
-                }
+                if word_tokens or full_text:
+                    return {
+                        "language": info.language if hasattr(info, "language") else (language or "en"),
+                        "duration": info.duration if hasattr(info, "duration") else 0.0,
+                        "full_text": " ".join(full_text),
+                        "words": word_tokens,
+                        "is_simulated": False,
+                        "engine": "faster-whisper",
+                        "warning": None
+                    }
             except Exception:
                 pass
 
@@ -108,5 +112,8 @@ class MultilingualTranscriber:
             "language": lang,
             "duration": duration,
             "full_text": full_text,
-            "words": words
+            "words": words,
+            "is_simulated": True,
+            "engine": "simulated_fallback",
+            "warning": "Speech recognition engine (faster-whisper) not loaded or failed. Returning simulated transcript tokens."
         }

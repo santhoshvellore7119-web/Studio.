@@ -59,6 +59,8 @@ def run_autonomous_pipeline(topic: str, language: str = "en", channel: str = "@T
         print(f"\n[1/5] Ingesting competitor telemetry for '{channel}'...")
         yt_client = YouTubeDataClient()
         data = yt_client.fetch_channel_videos(channel, max_results=10)
+        if data.get("is_simulated"):
+            print(f"      ⚠️ Notice: Offline simulated telemetry benchmark active (No YouTube API key configured).")
         print(f"      Ingested {len(data['videos'])} videos from '{data['title']}' ({data['subscriber_count']:,} subs).")
 
         # 2. Topic Clustering
@@ -83,6 +85,8 @@ def run_autonomous_pipeline(topic: str, language: str = "en", channel: str = "@T
         vstore = LocalVectorStore()
         writer = RetentionScriptwriter(vstore)
         script_res = writer.generate_script(top_idea["title"], language=language, db_session=db)
+        if script_res.get("is_simulated"):
+            print("      ⚠️ Notice: Script generated via offline template fallback (Ollama unavailable).")
         print(f"      Hook: \"{script_res['hook_text'][:120]}...\"")
         print(f"      Tagged Visual Cues: {len(script_res['visual_cues'])} B-roll markers")
         print(f"      Tagged Audio Cues: {len(script_res['sfx_cues'])} SFX markers")
@@ -91,6 +95,8 @@ def run_autonomous_pipeline(topic: str, language: str = "en", channel: str = "@T
         print("\n[5/5] Ingesting media, rendering physical master MP4, and evaluating EBU R128...")
         downloader = MediaDownloader()
         media_pkg = downloader.download_media("tech_review", "pipeline_raw_sample")
+        if media_pkg.get("is_simulated"):
+            print(f"      ⚠️ Notice: Download fell back to synthetic test pattern video.")
         raw_video = media_pkg["video_path"]
         raw_audio = media_pkg["audio_path"]
         print(f"      Ingested Raw Media: {raw_video}")
@@ -304,6 +310,8 @@ def main():
         print("=" * 70)
         print(f"📊 YOUTUBE STUDIO CHANNEL AUDIT: {report.channel_title} ({report.handle})")
         print(f"⭐ Overall Health: {report.overall_health_score}/100 (Grade {report.grade}) | Subscribers: {report.subscriber_count:,}")
+        if report.is_simulated:
+            print("⚠️ [NOTICE] Simulated Channel Telemetry Active (No YouTube API key provided or API quota exceeded).")
         print("=" * 70)
         print("\n[Metrics Diagnostic]")
         for m in report.metrics_breakdown:

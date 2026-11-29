@@ -89,7 +89,10 @@ class YouTubeDataClient:
             "channel_id": ch_item["id"],
             "title": ch_item["snippet"]["title"],
             "subscriber_count": subscribers,
-            "videos": videos
+            "videos": videos,
+            "is_simulated": False,
+            "source": "youtube_data_api_v3",
+            "warning": None
         }
 
     def _generate_simulated_channel(self, channel_name: str, count: int) -> Dict[str, Any]:
@@ -145,5 +148,8 @@ class YouTubeDataClient:
             "channel_id": "ch_sim_001",
             "title": channel_name,
             "subscriber_count": subscribers,
-            "videos": videos
+            "videos": videos,
+            "is_simulated": True,
+            "source": "simulated_offline_telemetry",
+            "warning": "Simulated channel telemetry (no YouTube API key provided or API quota exceeded)."
         }

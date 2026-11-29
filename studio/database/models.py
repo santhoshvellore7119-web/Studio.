@@ -9,6 +9,11 @@ from sqlalchemy.orm import declarative_base, relationship
 Base = declarative_base()
 
 
+def utcnow():
+    """Return timezone-aware current UTC datetime."""
+    return datetime.datetime.now(datetime.timezone.utc)
+
+
 class Channel(Base):
     __tablename__ = "channels"
 
@@ -20,7 +25,7 @@ class Channel(Base):
     video_count = Column(Integer, default=0)
     language = Column(String(16), default="en")
     niche = Column(String(128), default="tech")
-    last_synced_at = Column(DateTime, default=datetime.datetime.utcnow)
+    last_synced_at = Column(DateTime, default=utcnow)
 
     videos = relationship("VideoSnapshot", back_populates="channel", cascade="all, delete-orphan")
 
@@ -41,7 +46,7 @@ class VideoSnapshot(Base):
     views_per_sub_ratio = Column(Float, default=0.0)
     outlier_score = Column(Float, default=1.0)  # >1.0 means over-performed baseline
     topic_cluster = Column(String(128), default="general")
-    created_at = Column(DateTime, default=datetime.datetime.utcnow)
+    created_at = Column(DateTime, default=utcnow)
 
     channel = relationship("Channel", back_populates="videos")
 
@@ -58,7 +63,7 @@ class IdeaConcept(Base):
     estimated_alpha_score = Column(Float, default=1.0)
     status = Column(String(32), default="draft")  # draft, accepted, rejected, filmed
     rationale = Column(Text, default="")
-    created_at = Column(DateTime, default=datetime.datetime.utcnow)
+    created_at = Column(DateTime, default=utcnow)
 
     scripts = relationship("ScriptDocument", back_populates="idea", cascade="all, delete-orphan")
 
@@ -77,7 +82,7 @@ class ScriptDocument(Base):
     sfx_cues = Column(Text, default="[]")     # JSON list of sound tags
     version = Column(Integer, default=1)
     is_user_edited = Column(Boolean, default=False)
-    created_at = Column(DateTime, default=datetime.datetime.utcnow)
+    created_at = Column(DateTime, default=utcnow)
 
     idea = relationship("IdeaConcept", back_populates="scripts")
     revisions = relationship("ScriptRevisionDiff", back_populates="script", cascade="all, delete-orphan")
@@ -93,7 +98,7 @@ class ScriptRevisionDiff(Base):
     diff_summary = Column(Text, default="{}")  # JSON metadata: added lines, deleted lines
     creator_rating = Column(Integer, default=5)  # 1 to 5
     feedback_notes = Column(Text, default="")
-    created_at = Column(DateTime, default=datetime.datetime.utcnow)
+    created_at = Column(DateTime, default=utcnow)
 
     script = relationship("ScriptDocument", back_populates="revisions")
 
@@ -107,7 +112,7 @@ class DPOPreferencePair(Base):
     rejected_response = Column(Text, nullable=False)
     language = Column(String(16), default="en")
     source = Column(String(64), default="user_diff")  # user_diff, manual_feedback, retention_curve
-    created_at = Column(DateTime, default=datetime.datetime.utcnow)
+    created_at = Column(DateTime, default=utcnow)
 
     def to_dict(self) -> Dict[str, Any]:
         return {
@@ -132,7 +137,7 @@ class YouTubeTelemetry(Base):
     views_24h = Column(Integer, default=0)
     views_7d = Column(Integer, default=0)
     retention_curve_json = Column(Text, default="[]")  # List of % retention per second
-    synced_at = Column(DateTime, default=datetime.datetime.utcnow)
+    synced_at = Column(DateTime, default=utcnow)
 
 
 class VectorExemplar(Base):
@@ -145,7 +150,7 @@ class VectorExemplar(Base):
     performance_score = Column(Float, default=1.0)
     language = Column(String(16), default="en")
     metadata_json = Column(Text, default="{}")
-    created_at = Column(DateTime, default=datetime.datetime.utcnow)
+    created_at = Column(DateTime, default=utcnow)
 
 
 class CreatorProfile(Base):
@@ -171,7 +176,7 @@ class CreatorProfile(Base):
     subtitle_font = Column(String(64), default="Montserrat")
     total_revisions_learned = Column(Integer, default=0)
     style_dna_summary = Column(Text, default="High-retention, direct curiosity hooks, minimal fluff, conversational cadence.")
-    updated_at = Column(DateTime, default=datetime.datetime.utcnow)
+    updated_at = Column(DateTime, default=utcnow)
 
     voice_samples = relationship("CreatorVoiceSample", back_populates="creator", cascade="all, delete-orphan")
 
@@ -183,7 +188,7 @@ class CreatorVoiceSample(Base):
     user_id = Column(String(128), ForeignKey("creator_profiles.user_id"), nullable=False)
     sample_text = Column(Text, nullable=False)
     source_type = Column(String(64), default="past_transcript")  # past_transcript, user_edit, manual_speech
-    created_at = Column(DateTime, default=datetime.datetime.utcnow)
+    created_at = Column(DateTime, default=utcnow)
 
     creator = relationship("CreatorProfile", back_populates="voice_samples")
 

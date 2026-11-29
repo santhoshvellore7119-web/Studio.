@@ -1,4 +1,5 @@
 import os
+import json
 import subprocess
 from pathlib import Path
 from typing import Dict, Any, Optional, List
@@ -47,15 +48,28 @@ class MediaDownloader:
         safe_name = output_name or f"video_{abs(hash(target_url)) % 100000}"
         video_out = RAW_VIDEOS_DIR / f"{safe_name}.mp4"
         audio_out = RAW_VIDEOS_DIR / f"{safe_name}.wav"
+        meta_out = RAW_VIDEOS_DIR / f"{safe_name}.meta.json"
 
-        # If already downloaded, return cached paths
+        # If already downloaded, return cached paths with metadata
         if video_out.exists() and audio_out.exists():
+            cached_meta = {}
+            if meta_out.exists():
+                try:
+                    with open(meta_out, "r", encoding="utf-8") as mf:
+                        cached_meta = json.load(mf)
+                except Exception:
+                    pass
             return {
                 "status": "cached",
+                "is_simulated": cached_meta.get("is_simulated", False),
+                "warning": cached_meta.get("warning"),
                 "video_path": str(video_out),
                 "audio_path": str(audio_out),
                 "source_url": target_url
             }
+
+        is_simulated = False
+        warning = None
 
         try:
             import yt_dlp
@@ -68,15 +82,37 @@ class MediaDownloader:
             }
             with yt_dlp.YoutubeDL(ydl_opts) as ydl:
                 ydl.download([target_url])
-        except Exception:
-            # Fallback to direct download or FFmpeg synthetic test video generator
-            self._generate_synthetic_test_video(str(video_out))
+        except Exception as e:
+            # Try direct HTTP download if target_url is a direct MP4
+            direct_success = False
+            if target_url.startswith("http") and target_url.endswith(".mp4"):
+                try:
+                    import urllib.request
+                    urllib.request.urlretrieve(target_url, str(video_out))
+                    direct_success = True
+                except Exception:
+                    direct_success = False
+
+            if not direct_success:
+                # Fallback to FFmpeg synthetic test video generator
+                self._generate_synthetic_test_video(str(video_out))
+                is_simulated = True
+                warning = f"Live media download failed ({e}). Generated synthetic test pattern with sine tone for offline testing."
 
         # Extract 16kHz mono WAV for high-accuracy Whisper speech recognition
         self._extract_audio(str(video_out), str(audio_out))
 
+        # Persist metadata for cache queries
+        try:
+            with open(meta_out, "w", encoding="utf-8") as mf:
+                json.dump({"is_simulated": is_simulated, "warning": warning, "source_url": target_url}, mf)
+        except Exception:
+            pass
+
         return {
-            "status": "downloaded",
+            "status": "simulated_fallback" if is_simulated else "downloaded",
+            "is_simulated": is_simulated,
+            "warning": warning,
             "video_path": str(video_out),
             "audio_path": str(audio_out),
             "source_url": target_url

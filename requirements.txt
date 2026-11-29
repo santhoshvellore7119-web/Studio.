@@ -16,6 +16,11 @@ joblib>=1.4.0
 
 # Audio & Video Processing
 imageio-ffmpeg>=0.5.1
+yt-dlp>=2024.8.0
+faster-whisper>=1.0.0
+
+# LLM & AI Clients
+ollama>=0.3.0
 
 # Web Dashboard
 streamlit>=1.38.0

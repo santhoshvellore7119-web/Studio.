@@ -76,13 +76,16 @@ class RetentionScriptwriter:
             "Generate the script now."
         )
 
-        raw_script = self._query_llm(prompt, language, title, is_shorts)
+        raw_script, is_simulated, engine_name = self._query_llm(prompt, language, title, is_shorts)
         
         # 3. Parse components
-        parsed = self._parse_script_components(raw_script, title, language, is_shorts, is_ultra_long=is_ultra_long)
+        parsed = self._parse_script_components(
+            raw_script, title, language, is_shorts, is_ultra_long=is_ultra_long,
+            is_simulated=is_simulated, engine_name=engine_name
+        )
         return parsed
 
-    def _query_llm(self, prompt: str, language: str, title: str, is_shorts: bool) -> str:
+    def _query_llm(self, prompt: str, language: str, title: str, is_shorts: bool) -> tuple[str, bool, str]:
         """Call Ollama model or return handcrafted retention blueprint."""
         try:
             with httpx.Client(timeout=15.0) as client:
@@ -97,11 +100,11 @@ class RetentionScriptwriter:
                 if res.status_code == 200:
                     text = res.json().get("response", "").strip()
                     if len(text) > 200:
-                        return text
+                        return text, False, "ollama"
         except Exception:
             pass
 
-        return self._generate_template_script(title, language, is_shorts)
+        return self._generate_template_script(title, language, is_shorts), True, "template_fallback"
 
     def _generate_template_script(self, title: str, language: str, is_shorts: bool) -> str:
         """Language-aware structured template."""
@@ -202,7 +205,16 @@ class RetentionScriptwriter:
                 f"If you want the full code, check the repo link below. Hit subscribe, and I'll see you in the next breakdown."
             )
 
-    def _parse_script_components(self, raw_text: str, title: str, language: str, is_shorts: bool, is_ultra_long: bool = False) -> Dict[str, Any]:
+    def _parse_script_components(
+        self,
+        raw_text: str,
+        title: str,
+        language: str,
+        is_shorts: bool,
+        is_ultra_long: bool = False,
+        is_simulated: bool = False,
+        engine_name: str = "ollama"
+    ) -> Dict[str, Any]:
         """Extract structured visual cues, SFX tags, hooks, and alternatives."""
         # Visual cues
         broll_pattern = r"\[B-ROLL:\s*([^\]]+)\]"
@@ -247,5 +259,8 @@ class RetentionScriptwriter:
             "visual_cues": broll_matches,
             "sfx_cues": sfx_matches,
             "word_count": len(raw_text.split()),
-            "estimated_duration_sec": est_duration
+            "estimated_duration_sec": est_duration,
+            "is_simulated": is_simulated,
+            "engine": engine_name,
+            "model": settings.ollama_model if not is_simulated else "template_fallback"
         }

@@ -16,7 +16,7 @@
 │ • Outlier Score Prediction    │ • Creator Pacing Feedback     │ • Persona Style DNA    │
 │ • Retention 3-Act Scripts     │ • DaVinci FCPXML / EDL Export │ • DPO Pair Extraction  │
 │ • Algorithm Topic Radar       │ • Physical MP4 (-14 LUFS)     │ • Multi-Epoch Harness  │
-│ • Channel Studio Audit        │ • Live Media Ingestion        │ • 52/52 Tests Passing  │
+│ • Channel Studio Audit        │ • Live Media Ingestion        │ • 78/78 Tests Passing  │
 └───────────────────────────────┴───────────────────────────────┴────────────────────────┘
 ```
 
@@ -46,16 +46,27 @@
 ## 🚀 Quickstart
 
 ### Prerequisites
-* Python 3.11 or 3.12
-* [Ollama](https://ollama.com) running locally (`ollama run qwen3.5:4b` or any active model)
+* Python 3.11, 3.12, or 3.13
 * FFmpeg (auto-resolved via bundled `imageio-ffmpeg` or system PATH)
+* [Ollama](https://ollama.com) running locally (`ollama run qwen3.5:4b` or any active model; configure `OLLAMA_BASE_URL` if custom)
+* Optional: YouTube Data API v3 key (`export YOUTUBE_API_KEY="your-api-key"`)
 
 ### Installation
 ```bash
-git clone https://github.com/santhoshvellore7119-web/Studio..git
-cd Studio.
+# Clone the repository (specify directory name 'studio' to avoid trailing dot issues on Windows/Linux)
+git clone https://github.com/santhoshvellore7119-web/Studio..git studio
+cd studio
 pip install -r requirements.txt
 ```
+
+### 🛡️ Simulation Transparency & Fallbacks
+When third-party APIs, speech models, or local LLMs are absent or offline, Studio gracefully maintains pipeline flow by activating calibrated offline simulators:
+* **YouTube Ingest**: Returns calibrated benchmark channel telemetry with `is_simulated: True`.
+* **Audio Transcription**: When `faster-whisper` is unavailable, falls back to simulated word-level tokens with `is_simulated: True`.
+* **Media Ingestion**: When download fails, generates a synthetic 15s test pattern with `is_simulated: True`.
+* **Scriptwriting**: When Ollama is offline, falls back to 3-Act structural blueprints with `is_simulated: True`.
+* **Evaluation**: Strictly differentiates resolutions (`4K_UHD_RESOLUTION`, `2K_QHD_RESOLUTION`, `FULL_HD_1080P`, `HD_720P`) and detects test patterns / flat sine tones (`SYNTHETIC_TEST_TONE`).
+All simulated operations display explicit warning banners in the Streamlit UI and CLI so you never confuse offline test patterns with live production footage.
 
 ---
 
@@ -94,7 +105,7 @@ python run_studio.py evaluate --original data/raw_videos/raw_tech_sample.mp4 --r
 python run_studio.py multi-genre --epochs 2 --user santhosh_creator
 ```
 
-### 6. Run the Automated Test Suite (52/52 Tests Passing)
+### 6. Run the Automated Test Suite (78/78 Tests Passing)
 ```bash
 python run_studio.py test
 ```
@@ -148,7 +159,7 @@ Studio/
 │   │   └── auto_trainer.py           # Continuous self-training orchestrator
 │   └── ui/
 │       └── dashboard.py              # Streamlit creator studio dashboard
-└── tests/                            # Complete test suite (52 tests passing)
+└── tests/                            # Complete test suite (78 tests passing)
 ```
 
 ---

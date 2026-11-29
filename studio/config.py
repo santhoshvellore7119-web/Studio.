@@ -59,7 +59,7 @@ class Settings(BaseModel):
     silence_min_duration_sec: float = 0.35
     
     # Ollama & LLM
-    ollama_base_url: str = Field(default_factory=lambda: os.getenv("ANTHROPIC_BASE_URL", "http://localhost:11434"))
+    ollama_base_url: str = Field(default_factory=lambda: os.getenv("OLLAMA_BASE_URL", "http://localhost:11434"))
     ollama_model: str = Field(default_factory=lambda: os.getenv("OLLAMA_MODEL", "qwen3.5:4b"))
     
     # YouTube API

@@ -321,7 +321,10 @@ elif active_tab == "💡 Idea Engine & Outlier ML":
                 finally:
                     db.close()
 
-                st.success(f"Ingested {len(data['videos'])} videos from {data['title']} ({data['subscriber_count']:,} subs)!")
+                if data.get("is_simulated"):
+                    st.warning("⚠️ **Notice: Demo / Simulated Telemetry Active** — No live YouTube API key configured or network is offline. Data is generated using calibrated benchmark distributions for offline development.")
+                else:
+                    st.success(f"Ingested {len(data['videos'])} live videos from {data['title']} ({data['subscriber_count']:,} subs) via YouTube Data API v3!")
                 st.dataframe(
                     [{"Title": v["title"], "Views": f"{v['views']:,}", "Views/Sub": f"{v['views_per_sub_ratio']}x"} for v in data["videos"][:8]],
                     use_container_width=True
@@ -449,6 +452,10 @@ elif active_tab == "✍️ Retention Scriptwriter":
 
     if "generated_script" in st.session_state:
         res = st.session_state["generated_script"]
+        if res.get("is_simulated"):
+            st.warning(f"⚠️ **Notice: Offline Template Fallback Active** — Ollama server was not reached at `{settings.ollama_base_url}`. Using structured template blueprint. Start Ollama (`ollama run {settings.ollama_model}`) for live neural generation.")
+        else:
+            st.success(f"🟢 **Live LLM Model Active** — Generated via `{res.get('model', settings.ollama_model)}` on local Ollama engine.")
         st.subheader("Hook Variations")
         hcol1, hcol2, hcol3 = st.columns(3)
         alts = res.get("hook_alternatives", [])
@@ -862,6 +869,10 @@ elif active_tab == "✂️ Smart Video Editor":
     if "human_edit_result" in st.session_state and st.session_state["human_edit_result"]:
         hr = st.session_state["human_edit_result"]
 
+        badges = hr.get("broadcast_badges", [])
+        if "SYNTHETIC_TEST_TONE" in badges or "OFFLINE_SIMULATED_BENCHMARK" in badges:
+            st.warning("⚠️ **Notice: Test Pattern / Synthetic Media Mode Active** — 440Hz sine tone and color bars detected. Video cutting, audio crossfading, FCPXML export, and -14 LUFS loudness mastering verified.")
+
         st.markdown("### 📊 Production Transformation Summary")
         hm1, hm2, hm3, hm4, hm5 = st.columns(5)
         hm1.metric("Final Duration", hr["final_duration_formatted"], f"-{hr['time_saved_sec']}s trimmed")
@@ -869,6 +880,9 @@ elif active_tab == "✂️ Smart Video Editor":
         hm3.metric("SFX Cues Mixed", f"{hr['sfx_cues_rendered']} Audio Cues")
         hm4.metric("Retakes Purged", f"{hr['retakes_purged_count']} Takes")
         hm5.metric("Quality Score", f"{hr['quality_score']}/100", f"Grade {hr['quality_grade']}")
+
+        if badges:
+            st.markdown("**Verification Badges:** " + " ".join([f"`[{b}]`" for b in badges]))
 
         if os.path.exists(hr["rendered_youtube_ready_mp4"]):
             st.markdown("#### 📺 In-Browser Video Player (Master Render)")
@@ -921,7 +935,10 @@ elif active_tab == "✂️ Smart Video Editor":
             with st.spinner("Downloading stream and extracting 16kHz audio..."):
                 dl_res = media_downloader.download_media(download_target)
                 st.session_state["active_downloaded_media"] = dl_res
-                st.success(f"Media Ready! Video: `{dl_res['video_path']}`")
+                if dl_res.get("is_simulated"):
+                    st.warning(f"⚠️ **Notice: Demo / Test Pattern Mode Active** — {dl_res.get('warning', 'Live video download failed or offline.')} A synthetic test pattern with 440Hz tone was created for offline timeline verification.")
+                else:
+                    st.success(f"🟢 **Live Real Media Ready!** Video: `{dl_res['video_path']}`")
 
     templates = template_manager.list_templates()
     template_options = {t.name: t.id for t in templates}
@@ -1120,6 +1137,8 @@ elif active_tab == "✂️ Smart Video Editor":
                     )
 
             if rep:
+                if getattr(rep, "is_simulated_media", False):
+                    st.warning("⚠️ **Notice: Evaluated Against Simulated/Test Pattern Media** — Synthetic tone or test pattern detected. Evaluation metrics verify audio mastering and container specs on test patterns.")
                 st.markdown("#### 📊 Production Quality Verification Card")
                 bcol1, bcol2, bcol3, bcol4 = st.columns(4)
                 bcol1.metric("Production Score", f"{rep.overall_score}/100", f"Grade {rep.grade}")
@@ -1384,6 +1403,11 @@ elif active_tab == "📊 YouTube Algorithm & Studio Audit":
 
     if "active_channel_audit" in st.session_state and st.session_state["active_channel_audit"]:
         ar = st.session_state["active_channel_audit"]
+
+        if ar.get("is_simulated"):
+            st.warning("⚠️ **Notice: Simulated Channel Telemetry Mode Active** — No live YouTube Data API key configured. This audit demonstrates analytical scoring logic using calibrated benchmark data.")
+        else:
+            st.success(f"🟢 **Live Channel Data Ingested** via YouTube Data API v3 (`{ar.get('data_source', 'youtube_api')}`)")
 
         st.markdown(f"### 📈 Audit Report: {ar['channel_title']} (`{ar['handle']}`)")
         hcol1, hcol2, hcol3, hcol4, hcol5 = st.columns(5)

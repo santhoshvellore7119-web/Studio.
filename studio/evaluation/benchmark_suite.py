@@ -1,5 +1,6 @@
 import os
 import re
+import json
 import subprocess
 from pathlib import Path
 from typing import Dict, Any, List, Tuple, Optional
@@ -39,6 +40,7 @@ class MasterEvaluationReport(BaseModel):
     stream: StreamMetrics
     cut_efficiency: Dict[str, Any]
     feedback_notes: List[str]
+    is_simulated_media: bool = False
 
 
 class ProductionEvaluator:
@@ -240,8 +242,43 @@ class ProductionEvaluator:
         if stream.audio_codec in ["aac", "mp4a"]:
             badges.append("AAC_HIGH_FIDELITY")
 
-        if stream.video_resolution in ["1920x1080", "2560x1440", "3840x2160", "1080x1920"]:
-            badges.append("HD_4K_RESOLUTION")
+        # Resolution badge grading - strictly differentiate 4K UHD, 2K QHD, Full HD 1080p, and HD 720p
+        if stream.video_resolution in ["3840x2160", "2160x3840"]:
+            badges.append("4K_UHD_RESOLUTION")
+        elif stream.video_resolution in ["2560x1440", "1440x2560"]:
+            badges.append("2K_QHD_RESOLUTION")
+        elif stream.video_resolution in ["1920x1080", "1080x1920"]:
+            badges.append("FULL_HD_1080P")
+        elif stream.video_resolution in ["1280x720", "720x1280"]:
+            badges.append("HD_720P")
+
+        # Audio dynamic range & synthetic tone check
+        # Constant amplitude sine tone or flat test signal has loudness_range_lu == 0.0
+        is_synthetic_tone = loudness.loudness_range_lu <= 0.5
+        if is_synthetic_tone:
+            score -= 10
+            badges.append("SYNTHETIC_TEST_TONE")
+            notes.append(f"Zero/flat audio dynamic range detected (LRA: {loudness.loudness_range_lu} LU). Synthetic test tone or heavy gating detected; real speech/music required for true master audio quality.")
+        elif loudness.loudness_range_lu >= 4.0:
+            badges.append("NATURAL_DYNAMIC_RANGE")
+
+        # Check if source or rendered media was generated from offline synthetic simulation
+        is_sim_media = is_synthetic_tone
+        for p in [original_path, rendered_path]:
+            if p:
+                meta_p = Path(p).with_suffix(".meta.json")
+                if meta_p.exists():
+                    try:
+                        with open(meta_p, "r", encoding="utf-8") as mf:
+                            m_dict = json.load(mf)
+                            if m_dict.get("is_simulated"):
+                                is_sim_media = True
+                    except Exception:
+                        pass
+
+        if is_sim_media:
+            badges.append("OFFLINE_SIMULATED_BENCHMARK")
+            notes.append("Notice: Evaluated using simulated/synthetic media benchmark.")
 
         # Cut fidelity
         if efficiency["cut_accuracy_pass"]:
@@ -273,5 +310,6 @@ class ProductionEvaluator:
             loudness=loudness,
             stream=stream,
             cut_efficiency=efficiency,
-            feedback_notes=notes
+            feedback_notes=notes,
+            is_simulated_media=is_sim_media
         )

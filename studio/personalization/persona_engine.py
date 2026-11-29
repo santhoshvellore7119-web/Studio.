@@ -96,7 +96,7 @@ class PersonaEngine:
         if subtitle_color is not None:
             profile.subtitle_color_primary = subtitle_color
 
-        profile.updated_at = datetime.datetime.utcnow()
+        profile.updated_at = datetime.datetime.now(datetime.timezone.utc)
         db.commit()
         db.refresh(profile)
         return profile
@@ -151,7 +151,7 @@ class PersonaEngine:
                 profile.avg_hook_words = int(round((profile.avg_hook_words * 0.7) + (new_hook_len * 0.3)))
 
         profile.total_revisions_learned += 1
-        profile.updated_at = datetime.datetime.utcnow()
+        profile.updated_at = datetime.datetime.now(datetime.timezone.utc)
 
         # Update style summary
         profile.style_dna_summary = (
@@ -229,7 +229,7 @@ class PersonaEngine:
         if hook_lengths:
             profile.avg_hook_words = int(round(sum(hook_lengths) / len(hook_lengths)))
 
-        profile.updated_at = datetime.datetime.utcnow()
+        profile.updated_at = datetime.datetime.now(datetime.timezone.utc)
         profile.style_dna_summary = (
             f"Cloned from {len(transcripts)} past transcripts. "
             f"Target hook: {profile.avg_hook_words} words. "
@@ -268,7 +268,7 @@ class PersonaEngine:
         if subtitle_font is not None:
             profile.subtitle_font = subtitle_font
 
-        profile.updated_at = datetime.datetime.utcnow()
+        profile.updated_at = datetime.datetime.now(datetime.timezone.utc)
         db.commit()
         db.refresh(profile)
         return profile

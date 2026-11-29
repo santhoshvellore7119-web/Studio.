@@ -85,7 +85,7 @@ class LargeScaleDatasetGenerator:
     def generate_dataset(self, n_samples: int = 1000, custom_genre: str = None) -> List[Dict[str, Any]]:
         """Generate N diverse video records across genres and formats, supporting any custom creator genre."""
         dataset = []
-        now = datetime.datetime.utcnow()
+        now = datetime.datetime.now(datetime.timezone.utc)
 
         custom_patterns = []
         if custom_genre:

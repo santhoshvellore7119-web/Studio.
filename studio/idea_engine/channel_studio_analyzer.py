@@ -33,6 +33,9 @@ class ChannelAuditReport(BaseModel):
     remuneration_monetization_actions: List[str]
     optimized_channel_description: str
     recommended_channel_keywords: List[str]
+    is_simulated: bool = False
+    data_source: str = "youtube_api"
+    warning: Optional[str] = None
 
 
 class ChannelStudioAnalyzer:
@@ -261,5 +264,8 @@ class ChannelStudioAnalyzer:
             algorithmic_growth_actions=growth_actions,
             remuneration_monetization_actions=monetization_actions,
             optimized_channel_description=optimized_desc,
-            recommended_channel_keywords=keywords
+            recommended_channel_keywords=keywords,
+            is_simulated=data.get("is_simulated", False),
+            data_source=data.get("source", "youtube_api"),
+            warning=data.get("warning")
         )
