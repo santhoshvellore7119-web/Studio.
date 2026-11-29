@@ -674,15 +674,29 @@ elif active_tab == "✂️ Smart Video Editor":
         st.session_state["outro_head_val"] = parsed_plan.outro_headline
         st.session_state["outro_handle_val"] = parsed_plan.outro_channel_handle
         st.session_state["outro_sfx_val"] = parsed_plan.outro_sfx
+
+        # Directly update the keyed duration widgets
+        if parsed_plan.target_duration_mins:
+            st.session_state["h_target_mins"] = parsed_plan.target_duration_mins
+            st.session_state["h_dur_mode"] = "Set Target Minutes"
+        else:
+            st.session_state["h_dur_mode"] = "Full Polish (Keep All, Only Cut Retakes/Dead Air)"
+
+        # Clear old overlay keys and populate with parsed ones
+        for k in list(st.session_state.keys()):
+            if k.startswith(("kw_", "txt_", "pos_", "sfx_")):
+                del st.session_state[k]
+
         st.session_state["custom_overlays_list"] = [
             {"keyword": fx.trigger_keyword_or_topic, "text": fx.text_content, "position": fx.position, "sfx": fx.sound_effect}
             for fx in parsed_plan.visual_effects
         ]
-        if parsed_plan.target_duration_mins:
-            st.session_state["h_target_mins_val"] = parsed_plan.target_duration_mins
-            st.session_state["h_dur_mode_val"] = "Set Target Minutes"
-        else:
-            st.session_state["h_dur_mode_val"] = "Full Polish (Keep All, Only Cut Retakes/Dead Air)"
+        for idx, fx in enumerate(parsed_plan.visual_effects):
+            st.session_state[f"kw_{idx}"] = fx.trigger_keyword_or_topic
+            st.session_state[f"txt_{idx}"] = fx.text_content
+            st.session_state[f"pos_{idx}"] = fx.position
+            st.session_state[f"sfx_{idx}"] = fx.sound_effect
+
         st.success("🎉 Director's instructions parsed! Review and tweak the extracted parts below, or click Render.")
         st.rerun()
 
@@ -713,11 +727,11 @@ elif active_tab == "✂️ Smart Video Editor":
         h_style = st.selectbox("Editor Visual & Pacing Style", style_options, index=style_idx)
         
         dur_modes = ["Set Target Minutes", "Full Polish (Keep All, Only Cut Retakes/Dead Air)"]
-        default_dur_mode = st.session_state.get("h_dur_mode_val", "Set Target Minutes")
+        default_dur_mode = st.session_state.get("h_dur_mode", "Set Target Minutes")
         h_dur_mode = st.radio("Target Video Duration Limit", dur_modes, index=dur_modes.index(default_dur_mode) if default_dur_mode in dur_modes else 0, horizontal=True, key="h_dur_mode")
         
         if h_dur_mode == "Set Target Minutes":
-            default_mins = float(st.session_state.get("h_target_mins_val", 8.5))
+            default_mins = float(st.session_state.get("h_target_mins", 8.5))
             h_target_mins = st.number_input("Target Duration Budget (Minutes)", min_value=0.5, max_value=180.0, value=default_mins, step=0.5, key="h_target_mins")
         else:
             h_target_mins = None
@@ -844,7 +858,6 @@ elif active_tab == "✂️ Smart Video Editor":
             )
             st.session_state["human_edit_result"] = human_res.model_dump()
             st.success("🎉 Real-Time Human Edit Completed! Ready for Immediate YouTube Upload.")
-            st.rerun()
 
     if "human_edit_result" in st.session_state and st.session_state["human_edit_result"]:
         hr = st.session_state["human_edit_result"]
