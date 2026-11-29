@@ -171,8 +171,15 @@ class HumanVideoEditor:
         words = tx.get("words", [])
         raw_duration = tx.get("duration", 60.0)
 
-        # 2. Silence & Filler Removal
-        cut_analysis = self.audio_processor.analyze_cuts(words, raw_duration, language=language, remove_fillers=True)
+        # 2. Silence & Filler Removal with Natural Human Breathing Room
+        preserve_pauses = outline.pacing_tightness not in ["hyper_fast", "aggressive_jumpcuts"]
+        cut_analysis = self.audio_processor.analyze_cuts(
+            words,
+            raw_duration,
+            language=language,
+            remove_fillers=True,
+            preserve_rhetorical_pauses=preserve_pauses
+        )
         keeps = cut_analysis["keep_intervals"]
 
         # 3. Purge Retakes & Stumbles

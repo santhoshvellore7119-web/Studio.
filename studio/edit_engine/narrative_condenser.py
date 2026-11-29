@@ -35,7 +35,8 @@ class NarrativeCondenser:
         "punchy_retention": 450.0,    # ~7.5 minutes
         "balanced_deepdive": 660.0,   # ~11 minutes
         "ultra_longform": 900.0,      # ~15 minutes
-        "viral_short": 55.0           # ~55 seconds
+        "viral_short": 55.0,          # ~55 seconds
+        "full_polish": 999999.0       # Full length polish: 100% content kept, retakes & dead air purged
     }
 
     HIGH_VALUE_INDICATORS = [

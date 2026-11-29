@@ -467,14 +467,14 @@ elif active_tab == "✍️ Retention Scriptwriter":
 # TAB 3: TEMPLATE ROUGH EDIT & INTERACTIVE REVIEW STUDIO
 # ==========================================
 elif active_tab == "✂️ Smart Video Editor":
-    st.header("✂️ Smart Video Editor & Longform Condensation Studio")
-    st.caption("Upload 20–25 mins of uncut raw footage. The AI eliminates stumbled retakes, dead air, and rambling, rendering a concise, punchy YouTube master video with virtual multi-cam punch-ins and -14 LUFS mastering.")
+    st.header("✂️ Smart Video Editor & Intelligent Condensation Studio")
+    st.caption("Upload uncut raw footage of ANY arbitrary length (5 min, 30 min, 60 min, 2 hours+). The AI acts like a seasoned human YouTube editor: understanding your narrative arc, removing retakes and dead air while preserving natural speech breathing room, and condensing into your custom target duration.")
 
     # ==========================================
-    # WORKFLOW A: 20-25 MIN RAW FOOTAGE TO CONCISE MASTER
+    # WORKFLOW A: ARBITRARY RAW FOOTAGE TO CONCISE MASTER
     # ==========================================
-    st.subheader("🎥 1. Transform Raw Footage (20–25 Mins ➔ Concise Master)")
-    st.caption("One-click professional assembly: Auto-purges false starts and retakes, condenses narrative to your target length, applies dynamic 1.12x multi-cam zooms, and masters audio to YouTube standards.")
+    st.subheader("🎥 1. Smart Raw Footage Condenser (Any Raw Duration ➔ Custom Target Time Limit)")
+    st.caption("One-click professional assembly: Auto-purges false starts and retakes, condenses narrative to your exact target length or full polish, applies dynamic 1.12x multi-cam zooms, and masters audio to YouTube standards.")
 
     pro_col1, pro_col2 = st.columns([1, 1])
     with pro_col1:
@@ -495,26 +495,37 @@ elif active_tab == "✂️ Smart Video Editor":
 
         pro_lang = st.text_input("Audio Spoken Language Code (en / ta / hi / any)", value=prof_data["primary_language"], key="pro_lang")
 
+        pacing_choice = st.radio(
+            "Editing Pacing & Naturalness",
+            [
+                "Conversational Human (Natural breathing room & protected word attacks)",
+                "Hyper-Tight Jump-Cuts (Aggressive fast cuts)"
+            ],
+            index=0,
+            help="Conversational Human preserves ~0.10s transient padding on consonants and allows rhetorical breathing pauses after questions and sentences."
+        )
+        preserve_pauses = ("Conversational Human" in pacing_choice)
+
     with pro_col2:
         target_preset_choice = st.selectbox(
-            "Target Video Length (Condensation Preset)",
+            "Target Video Length Limit",
             [
+                "🎯 Custom Target Time Limit (Set Minutes/Seconds)",
+                "✂️ Full Polish (Keep 100% of Content, Only Purge Retakes & Dead Air)",
                 "🚀 Punchy High-Retention (~6 to 8 Mins)",
                 "📚 Deep Dive Comprehensive (~10 to 12 Mins)",
-                "✂️ Full Polish (Only Cut Retakes & Dead Air)",
-                "⚡ Viral Shorts Candidate (<60s)",
-                "⚙️ Custom Target Minutes"
+                "⚡ Viral Shorts Candidate (<60s)"
             ],
             index=0
         )
         custom_mins = None
         if "Custom Target" in target_preset_choice:
-            custom_mins = st.slider("Custom Target Duration (Minutes)", 1.0, 30.0, 7.5, 0.5)
+            custom_mins = st.number_input("Target Duration Limit (Minutes)", min_value=0.5, max_value=180.0, value=8.5, step=0.5)
             preset_code = "punchy_retention"
+        elif "Full Polish" in target_preset_choice:
+            preset_code = "full_polish"
         elif "Deep Dive" in target_preset_choice:
             preset_code = "balanced_deepdive"
-        elif "Full Polish" in target_preset_choice:
-            preset_code = "ultra_longform"
         elif "Viral Shorts" in target_preset_choice:
             preset_code = "viral_short"
         else:
@@ -536,7 +547,8 @@ elif active_tab == "✂️ Smart Video Editor":
                 custom_target_mins=custom_mins,
                 enable_retake_purge=purge_retakes,
                 enable_multicam_zoom=multicam_zoom,
-                language=pro_lang
+                language=pro_lang,
+                preserve_rhetorical_pauses=preserve_pauses
             )
             st.session_state["pro_edit_result"] = pro_res.model_dump()
             st.success("Transformation Complete! Raw footage condensed into concise master.")
@@ -598,7 +610,11 @@ elif active_tab == "✂️ Smart Video Editor":
             ],
             index=0
         )
-        h_target_mins = st.slider("Target Duration Budget (Minutes)", 1.0, 30.0, 6.5, 0.5)
+        h_dur_mode = st.radio("Target Video Duration Limit", ["Set Target Minutes", "Full Polish (Keep All, Only Cut Retakes/Dead Air)"], horizontal=True, key="h_dur_mode")
+        if h_dur_mode == "Set Target Minutes":
+            h_target_mins = st.number_input("Target Duration Budget (Minutes)", min_value=0.5, max_value=180.0, value=8.5, step=0.5, key="h_target_mins")
+        else:
+            h_target_mins = None
         
         opt_h1, opt_h2 = st.columns(2)
         with opt_h1:

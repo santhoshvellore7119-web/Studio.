@@ -13,17 +13,25 @@ FILLER_WORDS = {
 class AudioEditProcessor:
     """Detects silences, strips filler words, normalizes loudness (EBU R128 -14 LUFS), and computes keep intervals."""
 
-    def __init__(self, silence_threshold_sec: float = 0.4):
+    def __init__(
+        self,
+        silence_threshold_sec: float = 0.40,
+        lead_in_padding: float = 0.08,
+        tail_out_padding: float = 0.12
+    ):
         self.silence_threshold_sec = silence_threshold_sec
+        self.lead_in_padding = lead_in_padding
+        self.tail_out_padding = tail_out_padding
 
     def analyze_cuts(
         self,
         words: List[Dict[str, Any]],
         total_duration: float,
         language: str = "en",
-        remove_fillers: bool = True
+        remove_fillers: bool = True,
+        preserve_rhetorical_pauses: bool = True
     ) -> Dict[str, Any]:
-        """Compute exact non-destructive cut segments based on pauses and filler words."""
+        """Compute human-natural cut segments with speech transient protection and rhetorical breathing pauses."""
         fillers = FILLER_WORDS.get(language, FILLER_WORDS["en"])
         cut_intervals = []
         keep_intervals = []
@@ -36,16 +44,18 @@ class AudioEditProcessor:
                 "cut_percentage": 0.0
             }
 
-        # 1. Check leading silence
-        if words[0]["start"] > self.silence_threshold_sec:
-            cut_intervals.append((0.0, words[0]["start"], "lead_silence"))
-
-        # 2. Iterate through word gaps
-        current_keep_start = max(0.0, words[0]["start"] - 0.05)
+        # 1. Check leading silence (leave subtle 0.15s lead before first word)
+        first_start = words[0]["start"]
+        if first_start > (self.silence_threshold_sec + 0.10):
+            cut_intervals.append((0.0, round(first_start - self.lead_in_padding, 3), "lead_silence"))
+            current_keep_start = max(0.0, round(first_start - self.lead_in_padding, 3))
+        else:
+            current_keep_start = 0.0
 
         for i in range(len(words)):
             w = words[i]
             word_clean = w["word"].strip().lower()
+            ends_sentence = w["word"].strip().endswith((".", "!", "?", ":"))
 
             # Filler word detection
             is_filler = remove_fillers and (word_clean in fillers)
@@ -54,26 +64,30 @@ class AudioEditProcessor:
                 if current_keep_start < w["start"]:
                     keep_intervals.append((round(current_keep_start, 3), round(w["start"], 3)))
                 cut_intervals.append((w["start"], w["end"], f"filler: {w['word']}"))
-                current_keep_start = w["end"]
+                current_keep_start = min(total_duration, w["end"] + self.lead_in_padding)
                 continue
 
             if i < len(words) - 1:
                 next_w = words[i + 1]
                 gap = next_w["start"] - w["end"]
 
-                if gap >= self.silence_threshold_sec:
-                    # End current keep segment
-                    segment_end = min(total_duration, w["end"] + 0.05)
+                # Human Breathing Room: allow longer pause (up to 0.65s) after sentence endings
+                effective_thresh = (self.silence_threshold_sec * 1.4) if (preserve_rhetorical_pauses and ends_sentence) else self.silence_threshold_sec
+
+                if gap >= effective_thresh:
+                    # End current keep segment with natural human tail-out
+                    segment_end = min(total_duration, w["end"] + self.tail_out_padding)
                     if current_keep_start < segment_end:
                         keep_intervals.append((round(current_keep_start, 3), round(segment_end, 3)))
                     
                     cut_start = segment_end
-                    cut_end = max(segment_end, next_w["start"] - 0.05)
-                    cut_intervals.append((round(cut_start, 3), round(cut_end, 3), "silence_pause"))
+                    cut_end = max(segment_end, next_w["start"] - self.lead_in_padding)
+                    if cut_end - cut_start > 0.08:
+                        cut_intervals.append((round(cut_start, 3), round(cut_end, 3), "silence_pause"))
                     current_keep_start = cut_end
 
-        # Trailing segment
-        final_end = min(total_duration, words[-1]["end"] + 0.1)
+        # Trailing segment with natural human room
+        final_end = min(total_duration, words[-1]["end"] + 0.20)
         if current_keep_start < final_end:
             keep_intervals.append((round(current_keep_start, 3), round(final_end, 3)))
         if final_end < total_duration:

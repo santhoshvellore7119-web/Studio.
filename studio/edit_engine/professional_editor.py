@@ -49,19 +49,25 @@ class ProfessionalEditResult(BaseModel):
 
 
 class ProfessionalVideoEditor:
-    """Takes 15-30 minutes of raw, unedited footage (with stumbles, retakes, and dead air)
-
-    and compiles a concise, punchy, professional YouTube master video.
+    """Takes arbitrary duration raw footage (5 mins to 2+ hours) with stumbles, retakes, and dead air
+    and compiles a concise, punchy, professional YouTube master video according to user target duration.
     """
 
     def __init__(
         self,
         transcriber: Optional[MultilingualTranscriber] = None,
         renderer: Optional[PhysicalVideoRenderer] = None,
-        evaluator: Optional[ProductionEvaluator] = None
+        evaluator: Optional[ProductionEvaluator] = None,
+        silence_threshold_sec: float = 0.40,
+        lead_in_padding: float = 0.08,
+        tail_out_padding: float = 0.12
     ):
         self.transcriber = transcriber or MultilingualTranscriber()
-        self.audio_processor = AudioEditProcessor()
+        self.audio_processor = AudioEditProcessor(
+            silence_threshold_sec=silence_threshold_sec,
+            lead_in_padding=lead_in_padding,
+            tail_out_padding=tail_out_padding
+        )
         self.retake_detector = RetakeDetector()
         self.narrative_condenser = NarrativeCondenser()
         self.renderer = renderer or PhysicalVideoRenderer()
@@ -84,9 +90,10 @@ class ProfessionalVideoEditor:
         enable_retake_purge: bool = True,
         enable_multicam_zoom: bool = True,
         output_name: Optional[str] = None,
-        language: str = "en"
+        language: str = "en",
+        preserve_rhetorical_pauses: bool = True
     ) -> ProfessionalEditResult:
-        """End-to-end transformation of 20-25 min raw footage into a concise, professional master."""
+        """End-to-end transformation of arbitrary raw footage into a concise, professional master."""
         if not os.path.exists(raw_video_path):
             raise FileNotFoundError(f"Raw video file not found: {raw_video_path}")
 
@@ -100,12 +107,13 @@ class ProfessionalVideoEditor:
         words = tx.get("words", [])
         raw_duration = tx.get("duration", 60.0)
 
-        # 2. Stage A: Silence & Filler Removal
+        # 2. Stage A: Silence & Filler Removal with Human Breathing Room Protection
         cut_analysis = self.audio_processor.analyze_cuts(
             words=words,
             total_duration=raw_duration,
             language=language,
-            remove_fillers=True
+            remove_fillers=True,
+            preserve_rhetorical_pauses=preserve_rhetorical_pauses
         )
         silence_saved = cut_analysis.get("saved_time_sec", 0.0)
         curr_keeps = cut_analysis["keep_intervals"]
