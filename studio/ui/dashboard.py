@@ -1,6 +1,7 @@
 import os
 import re
 import json
+import uuid
 import streamlit as st
 from pathlib import Path
 from studio.config import settings
@@ -676,8 +677,8 @@ elif active_tab == "✂️ Smart Video Editor":
                 "sfx": "pop"
             },
             {
-                "keyword": "price",
-                "text": "BEST VALUE PICK (2026)",
+                "keyword": "ai",
+                "text": "100% OFFLINE NEURAL ENGINE",
                 "image_path": "",
                 "position": "lower_third",
                 "sfx": "ding"
