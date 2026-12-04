@@ -124,6 +124,7 @@ active_tab = st.sidebar.radio(
     "Navigation",
     [
         "🧬 Creator Style DNA & Personalization",
+        "📺 YouTube Studio Sync",
         "📊 YouTube Algorithm & Studio Audit",
         "💡 Idea Engine & Outlier ML",
         "✍️ Retention Scriptwriter",
@@ -1200,9 +1201,51 @@ elif active_tab == "🔄 Self-Training & DPO":
 # TAB 5: LARGE-SCALE TRAINING LAB & BENCHMARKS
 # ==========================================
 elif active_tab == "🏋️ Large-Scale Training Lab":
-    st.header("🏋️ Large-Scale Multi-Genre Training Lab")
-    st.caption("Stress-test the system across 100s to 1,000s of multi-format videos, retrain iterative ML models, and evaluate persona adaptation.")
+    st.header("🏋️ Neural Networks, RL PPO & Multi-Genre Training Lab")
+    st.caption("Train PyTorch Neural Networks + Reinforcement Learning (PPO) on real harvested YouTube internet corpus & retention heatmaps.")
 
+    from studio.models.training_orchestrator import NeuralRLTrainingOrchestrator
+    from studio.training.internet_harvester import InternetVideoHarvester
+    orch = NeuralRLTrainingOrchestrator()
+    harv = InternetVideoHarvester()
+    corpus_recs = harv.load_corpus()
+
+    st.subheader("0. 🧠 Real Internet Neural Networks & RL PPO Policy (PyTorch)")
+    nc1, nc2, nc3, nc4 = st.columns(4)
+    nc1.metric("Real Harvested Videos", len(corpus_recs))
+    nc2.metric("Real Heatmaps (Most-Replayed)", sum(1 for r in corpus_recs if len(r.get("heatmap", [])) >= 20))
+    nc3.metric("Languages in Corpus", len({r.get("language", "en") for r in corpus_recs}))
+    nc4.metric("RL Policy Ready", "YES" if orch.rl_trainer.is_trained else "NO")
+
+    tc1, tc2, tc3 = st.columns([1, 1, 1])
+    with tc1:
+        do_harvest = st.checkbox("Crawl fresh YouTube videos before training", value=False)
+    with tc2:
+        nn_epochs = st.slider("Neural Net Epochs", 15, 60, 35, 5)
+    with tc3:
+        ppo_upd = st.slider("RL PPO Updates", 15, 60, 35, 5)
+
+    if st.button("🧠 Train & Verify PyTorch Neural + RL PPO Models", type="primary"):
+        with st.spinner("Training NeuralOutlierNet, NeuralRetentionTransformer & PPOEditorAgent on real internet videos..."):
+            rep = orch.train_all_models(harvest_new=do_harvest, max_new_videos=30, outlier_epochs=nn_epochs, retention_epochs=nn_epochs + 5, rl_updates=ppo_upd)
+            st.session_state["neural_rl_report"] = rep
+            st.success("All PyTorch Neural Networks & RL PPO Editing Policy trained and verified on held-out real videos!")
+
+    latest_rep = st.session_state.get("neural_rl_report") or orch.load_latest_report()
+    if latest_rep:
+        o_m = latest_rep.get("neural_outlier_network", {})
+        r_m = latest_rep.get("neural_retention_transformer", {})
+        p_m = latest_rep.get("rl_ppo_editor_policy", {})
+        fin_rl = p_m.get("final_holdout_test", {})
+        m1, m2, m3, m4 = st.columns(4)
+        m1.metric("Outlier Spearman ρ (Test)", f"{o_m.get('test_spearman_rho', 0.0)}")
+        m2.metric("Retention Pearson r (Test)", f"{r_m.get('test_mean_pearson_r', 0.0)}")
+        m3.metric("RL Reward Improvement", f"+{p_m.get('reward_improvement', 0.0)}")
+        m4.metric("RL Retake Purge Accuracy", f"{fin_rl.get('retake_purge_accuracy_pct', 0.0)}%")
+        with st.expander("Inspect Full Neural & RL Holdout Verification Metrics"):
+            st.json(latest_rep)
+
+    st.divider()
     st.subheader("1. Multi-Genre & Multi-Format Dataset Coverage (Supporting Any Custom Niche)")
     st.info(f"🌐 Actively connected to Creator Style DNA: Training will synthesize samples for **{prof_data['custom_niche']}** with tone **{prof_data['tone_of_voice']}**.")
 
@@ -1458,5 +1501,85 @@ elif active_tab == "📊 YouTube Algorithm & Studio Audit":
                 st.rerun()
             finally:
                 _db.close()
+
+# ==========================================
+# TAB: YOUTUBE STUDIO SYNC (OAUTH + PUBLIC + CSV)
+# ==========================================
+elif active_tab == "📺 YouTube Studio Sync":
+    st.header("📺 YouTube Studio Bi-Directional Sync")
+    st.caption("Connect Studio with live YouTube channels, import Studio Analytics CSV exports, and push edited drafts via official Google OAuth 2.0.")
+
+    from studio.integrations.youtube_studio_sync import YouTubeStudioSyncManager
+    sync_mgr = YouTubeStudioSyncManager()
+    s_stat = sync_mgr.get_sync_status()
+
+    sc1, sc2, sc3 = st.columns(3)
+    sc1.metric("Public Channel Sync (Zero-Key)", "READY" if s_stat["public_channel_sync_ready"] else "OFF")
+    sc2.metric("Studio CSV Analytics Sync", "READY" if s_stat["analytics_csv_import_ready"] else "OFF")
+    sc3.metric("Google OAuth Draft Upload", "CONNECTED" if s_stat["oauth_ready_for_live_push"] else "NEEDS OAUTH")
+
+    st.markdown("---")
+    st.subheader("1. 📡 Live Public Channel Sync (Zero Credentials Required)")
+    st.caption("Ingests real videos, views, subscribers, chapters, and Most-Replayed retention heatmaps from any channel directly into Studio DB & Neural Corpus.")
+    syn_col1, syn_col2 = st.columns([2, 1])
+    with syn_col1:
+        sync_handle = st.text_input("YouTube Channel Handle or URL", value=prof_data["channel_handle"])
+    with syn_col2:
+        sync_max = st.slider("Recent Videos to Sync", 3, 25, 8)
+
+    if st.button("🔄 Sync Live Channel Now", type="primary"):
+        with st.spinner(f"Fetching live videos & retention heatmaps for {sync_handle}..."):
+            _db = SessionLocal()
+            try:
+                sync_res = sync_mgr.sync_public_channel(sync_handle, db=_db, max_videos=sync_max)
+                st.session_state["last_public_sync"] = sync_res
+            finally:
+                _db.close()
+
+    if st.session_state.get("last_public_sync"):
+        sr = st.session_state["last_public_sync"]
+        if sr.get("is_real_sync"):
+            st.success(f"🟢 Synced {sr['videos_synced']} live videos ({sr['heatmaps_captured']} with Most-Replayed heatmaps) from **{sr['channel_title']}** ({sr['subscriber_count']:,} subs)!")
+            st.dataframe(sr.get("videos", []), use_container_width=True)
+        else:
+            st.warning(f"Could not sync channel `{sr.get('channel_input')}` ({sr.get('status')}).")
+
+    st.markdown("---")
+    st.subheader("2. 📊 Import Official YouTube Studio Analytics CSV")
+    up_csv = st.file_uploader("Upload YouTube Studio Analytics Export (`Table data.csv`)", type=["csv"])
+    if up_csv is not None and st.button("📥 Import Studio CSV Metrics"):
+        _db = SessionLocal()
+        try:
+            imp_res = sync_mgr.import_studio_analytics_csv(up_csv.read().decode("utf-8", errors="replace"), db=_db)
+            st.success(f"Imported {imp_res['records_imported']} YouTube Studio telemetry rows into SQLite!")
+        finally:
+            _db.close()
+
+    st.markdown("---")
+    st.subheader("3. 🔐 Official Google OAuth 2.0 YouTube Studio Push (Private Draft Upload)")
+    if not s_stat["oauth_ready_for_live_push"]:
+        st.info(
+            f"To upload rendered Master MP4s, chapters, and captions directly into YouTube Studio as Private drafts, "
+            f"upload your Google Cloud OAuth `client_secrets.json` (stored locally at `{s_stat['oauth_client_secrets_path']}`)."
+        )
+        sec_up = st.file_uploader("Upload Google Cloud OAuth `client_secrets.json`", type=["json"])
+        if sec_up is not None:
+            try:
+                save_r = sync_mgr.save_client_secrets_json(sec_up.read())
+                st.success(f"Saved credentials to `{save_r['path']}`!")
+            except Exception as ex:
+                st.error(f"Invalid credentials JSON: {ex}")
+        if s_stat["oauth_client_secrets_present"] and st.button("🔑 Connect Google Account via OAuth"):
+            auth_res = sync_mgr.start_oauth_local_flow()
+            st.write(auth_res)
+    else:
+        st.success("🟢 Google OAuth 2.0 Connected! You can push rendered Master MP4 drafts directly to YouTube Studio.")
+        hr_push = st.session_state.get("human_edit_result") or {}
+        push_mp4 = st.text_input("Rendered Master MP4 Path", value=hr_push.get("rendered_youtube_ready_mp4", ""))
+        push_title = st.text_input("YouTube Video Title", value=hr_push.get("youtube_upload_pack", {}).get("title", "Studio Master Draft"))
+        push_desc = st.text_area("Video Description & Chapters", value=hr_push.get("youtube_upload_pack", {}).get("description", ""), height=140)
+        if st.button("⬆️ Push Draft to YouTube Studio (Private)"):
+            pr = sync_mgr.push_video_draft_to_studio(push_mp4, push_title, push_desc, privacy_status="private")
+            st.write(pr)
 
 

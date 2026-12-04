@@ -6,8 +6,11 @@ sqlalchemy>=2.0.0
 httpx>=0.27.0
 requests>=2.31.0
 google-api-python-client>=2.140.0
+google-auth>=2.29.0
+google-auth-httplib2>=0.2.0
 
-# Machine Learning & Topic Modeling
+# Machine Learning, Deep Neural Networks & Reinforcement Learning
+torch>=2.2.0
 numpy>=1.26.0
 pandas>=2.2.0
 scikit-learn>=1.5.0
@@ -16,6 +19,8 @@ joblib>=1.4.0
 
 # Audio & Video Processing
 imageio-ffmpeg>=0.5.1
+av>=14.0.0
+pillow>=10.0.0
 yt-dlp>=2024.8.0
 faster-whisper>=1.0.0
 

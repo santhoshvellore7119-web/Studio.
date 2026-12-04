@@ -15,7 +15,17 @@ class OutlierScorer:
 
     def __init__(self):
         self.model = None
+        self.neural_trainer = None
         self._load_or_train_baseline()
+        self._load_neural_if_available()
+
+    def _load_neural_if_available(self):
+        try:
+            from studio.models.neural_outlier_net import NeuralOutlierTrainer, NEURAL_OUTLIER_CKPT
+            if NEURAL_OUTLIER_CKPT.exists():
+                self.neural_trainer = NeuralOutlierTrainer()
+        except Exception:
+            self.neural_trainer = None
 
     def extract_features(self, title: str, subscriber_count: int = 50000, topic_tsi: float = 0.5) -> np.ndarray:
         """Extract multi-dimensional feature vector for title performance estimation."""
@@ -90,7 +100,16 @@ class OutlierScorer:
         joblib.dump(self.model, MODEL_FILE)
 
     def score_idea(self, title: str, subscriber_count: int = 50000, topic_tsi: float = 0.5) -> float:
-        """Predict expected Alpha Score (views/subscribers ratio). Values > 1.5 indicate high viral breakout potential."""
+        """Predict expected Alpha Score (views/subscribers ratio) using trained PyTorch Neural Net when available,
+        falling back cleanly to GradientBoostingRegressor when neural checkpoint is absent.
+        """
+        if self.neural_trainer and self.neural_trainer.is_trained:
+            neural_pred = self.neural_trainer.predict(title, subscriber_count=subscriber_count, topic_tsi=topic_tsi)
+            gbr_pred = float(self.model.predict(self.extract_features(title, subscriber_count, topic_tsi).reshape(1, -1))[0])
+            # Blend 75% real internet-trained PyTorch Neural Net + 25% calibrated GBR baseline
+            blended = (0.75 * neural_pred["alpha_score"]) + (0.25 * gbr_pred)
+            return max(0.1, round(blended, 2))
+
         feats = self.extract_features(title, subscriber_count, topic_tsi).reshape(1, -1)
         pred = float(self.model.predict(feats)[0])
         return max(0.1, round(pred, 2))

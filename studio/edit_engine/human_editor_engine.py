@@ -14,6 +14,16 @@ from studio.edit_engine.retake_detector import RetakeDetector
 from studio.edit_engine.narrative_condenser import NarrativeCondenser
 from studio.edit_engine.fcpxml_exporter import DaVinciExporter
 from studio.edit_engine.subtitle_generator import SubtitleGenerator
+from studio.edit_engine.media_analyzer import PhysicalMediaAnalyzer
+from studio.edit_engine.human_craft_renderer import HumanCraftRenderer
+from studio.edit_engine.multilingual_nlp import (
+    clean_word_token,
+    extract_callout_candidates,
+    extract_smart_chapters,
+    is_filler_token,
+    score_segment_information_density,
+    segment_words_into_sentences,
+)
 from studio.evaluation.benchmark_suite import ProductionEvaluator
 
 
@@ -217,6 +227,11 @@ class HumanEditMasterResult(BaseModel):
     quality_score: int
     quality_grade: str
     broadcast_badges: List[str]
+    detected_language: str = "en"
+    rl_policy_applied: bool = False
+    teaser_hook_prepended: bool = False
+    is_simulated_transcript: bool = False
+    rl_action_summary: Dict[str, int] = {}
 
 
 class HumanVideoEditor:
@@ -240,6 +255,16 @@ class HumanVideoEditor:
         self.exporter = DaVinciExporter()
         self.subtitle_gen = SubtitleGenerator()
         self.evaluator = ProductionEvaluator()
+        self.media_analyzer = PhysicalMediaAnalyzer()
+        self.craft_renderer = HumanCraftRenderer(ffmpeg_bin=self.ffmpeg_bin)
+        try:
+            from studio.models.neural_retention_net import NeuralRetentionTrainer
+            from studio.models.rl_editor_agent import PPOEditorTrainer
+            self.retention_net = NeuralRetentionTrainer()
+            self.rl_agent = PPOEditorTrainer()
+        except Exception:
+            self.retention_net = None
+            self.rl_agent = None
         
         # Ensure SFX library exists
         self.sfx_dir = settings.data_dir / "sfx"
@@ -274,25 +299,95 @@ class HumanVideoEditor:
         words: List[Dict[str, Any]],
         effects: List[VisualEffectItem]
     ) -> List[VisualEffectItem]:
-        """Aligns effect timestamps with actual spoken words in the transcript."""
+        """Aligns effect timestamps with actual spoken words in the transcript across any Unicode language."""
         aligned = []
         for fx in effects:
             fx_copy = fx.model_copy()
             # If timestamp not explicitly specified, find where keyword is spoken
             if fx_copy.timestamp_sec is None and fx_copy.trigger_keyword_or_topic:
-                kw = fx_copy.trigger_keyword_or_topic.lower().strip()
+                kw = clean_word_token(fx_copy.trigger_keyword_or_topic)
                 match_start = None
                 for w in words:
-                    clean_w = re.sub(r"[^\w]", "", w["word"].lower())
-                    if kw in clean_w or clean_w in kw:
+                    clean_w = clean_word_token(w.get("word", ""))
+                    if kw and clean_w and (kw in clean_w or clean_w in kw):
                         match_start = w["start"]
                         break
-                # Default to middle of footage if not found
+                # Default to safe timestamp if keyword not mentioned
                 fx_copy.timestamp_sec = round(match_start if match_start is not None else 5.0, 2)
             elif fx_copy.timestamp_sec is None:
                 fx_copy.timestamp_sec = 3.0
             aligned.append(fx_copy)
         return aligned
+
+    def _build_rl_segments(
+        self,
+        keeps: List[Tuple[float, float]],
+        words: List[Dict[str, Any]],
+        media_signals: Dict[str, Any],
+        detected_lang: str,
+        raw_duration: float
+    ) -> List[Dict[str, Any]]:
+        """Construct multi-modal state descriptors for each speech interval so PPO & RetentionNet can score them."""
+        segments = []
+        total_keeps = max(1, len(keeps))
+        # Optionally compute neural retention prediction across timeline
+        retention_preds = None
+        if self.retention_net and self.retention_net.is_trained:
+            try:
+                import numpy as np
+                feats = np.zeros((total_keeps, 12), dtype=np.float32)
+                for idx, (s, e) in enumerate(keeps):
+                    seg_words = [w for w in words if w["end"] > s and w["start"] < e]
+                    txt = " ".join(w["word"] for w in seg_words)
+                    dur = max(0.3, e - s)
+                    pos = idx / float(max(1, total_keeps - 1))
+                    feats[idx] = [
+                        pos,
+                        1.0 if pos < 0.08 else 0.0,
+                        1.0 if pos > 0.90 else 0.0,
+                        min(2.0, (len(seg_words) / dur) / 3.5),
+                        score_segment_information_density(txt),
+                        1.0 if re.search(r"\d+", txt) else 0.0,
+                        1.0 if "?" in txt else 0.0,
+                        1.0 if "!" in txt else 0.0,
+                        0.0,
+                        float(np.log1p(max(raw_duration, 1.0)) / 10.0),
+                        0.2,
+                        1.0 if txt else 0.0,
+                    ]
+                retention_preds = self.retention_net.predict_segment_engagement(feats)
+            except Exception:
+                retention_preds = None
+
+        prev_end = 0.0
+        for idx, (s, e) in enumerate(keeps):
+            seg_words = [w for w in words if w["end"] >= (s - 0.05) and w["start"] <= (e + 0.05)]
+            txt = " ".join(w["word"] for w in seg_words).strip()
+            dur = max(0.25, e - s)
+            pause_b = max(0.0, s - prev_end)
+            pause_a = (keeps[idx + 1][0] - e) if idx < len(keeps) - 1 else 0.25
+            fillers = sum(1 for w in seg_words if is_filler_token(w, detected_lang))
+            sig = self.media_analyzer.get_interval_signals(media_signals, s, e)
+            ret_pred = float(retention_preds[idx]) if (retention_preds is not None and idx < len(retention_preds)) else 0.55
+
+            segments.append({
+                "start": round(s, 3),
+                "end": round(e, 3),
+                "duration": round(dur, 3),
+                "text": txt,
+                "pause_before": round(pause_b, 3),
+                "pause_after": round(max(0.0, pause_a), 3),
+                "wps": round(len(seg_words) / dur, 2),
+                "retake_prob": 0.0,
+                "filler_ratio": round(fillers / max(1, len(seg_words)), 3),
+                "info_density": score_segment_information_density(txt),
+                "retention_pred": round(ret_pred, 4),
+                "acoustic_energy": sig["avg_energy"],
+                "visual_motion": sig["avg_motion"],
+                "sentence_end": 1.0,
+            })
+            prev_end = e
+        return segments
 
     def edit_video_from_outline(
         self,
@@ -301,7 +396,10 @@ class HumanVideoEditor:
         language: str = "en",
         output_name: Optional[str] = None
     ) -> HumanEditMasterResult:
-        """Executes full real-time human editing workflow according to creator outline."""
+        """Executes full real-time human editing workflow combining Whisper ASR, PyAV scene/audio analysis,
+        multilingual retake purge, Neural Retention + PPO Reinforcement Learning editorial policy,
+        and broadcast craft rendering.
+        """
         if not os.path.exists(raw_video_path):
             raise FileNotFoundError(f"Input video not found: {raw_video_path}")
 
@@ -310,29 +408,31 @@ class HumanVideoEditor:
         out_dir.mkdir(parents=True, exist_ok=True)
         safe_name = output_name or f"yt_master_{edit_id}"
 
-        # 1. Transcribe audio to word tokens
+        # 1. Transcribe audio cleanly in any language + extract physical audio/visual signals
         tx = self.transcriber.transcribe(raw_video_path, language=language)
         words = tx.get("words", [])
         raw_duration = tx.get("duration", 60.0)
+        detected_lang = tx.get("language", language or "en")
+        is_sim_tx = bool(tx.get("is_simulated", False))
+        media_signals = self.media_analyzer.analyze_media(raw_video_path)
 
         # 2. Silence & Filler Removal with Natural Human Breathing Room
         preserve_pauses = outline.pacing_tightness not in ["hyper_fast", "aggressive_jumpcuts"]
         cut_analysis = self.audio_processor.analyze_cuts(
             words,
             raw_duration,
-            language=language,
+            language=detected_lang,
             remove_fillers=True,
             preserve_rhetorical_pauses=preserve_pauses
         )
         keeps = cut_analysis["keep_intervals"]
 
-        # 3. Purge Retakes & Stumbles
+        # 3. Multilingual Purge of False Starts, Retakes & Stumbles
         retakes_count = 0
         if outline.enable_retake_purge and words:
-            retake_res = self.retake_detector.detect_and_purge_retakes(words, language=language)
+            retake_res = self.retake_detector.detect_and_purge_retakes(words, language=detected_lang)
             retakes_count = retake_res.eliminated_takes_count
             if retake_res.approved_intervals:
-                # Intersect keeps
                 new_keeps = []
                 for b_s, b_e in keeps:
                     for a_s, a_e in retake_res.approved_intervals:
@@ -343,36 +443,96 @@ class HumanVideoEditor:
                 words = retake_res.approved_words
 
         # 4. Narrative Condensation if target minutes specified
-        if outline.target_duration_mins:
-            target_sec = outline.target_duration_mins * 60.0
+        target_sec = (outline.target_duration_mins * 60.0) if outline.target_duration_mins else None
+        if target_sec:
             condensed = self.condenser.condense_narrative(words, keeps, custom_target_sec=target_sec)
             keeps = condensed.selected_intervals
             words = condensed.retained_words
 
-        final_duration = round(sum(e - s for s, e in keeps), 2)
+        # 5. RL PPO Editorial Policy Decision Layer (Punch-ins, J-cuts, B-roll Callouts, Cold-Open Teaser)
+        rl_applied = False
+        rl_action_summary: Dict[str, int] = {}
+        rl_segments = self._build_rl_segments(keeps, words, media_signals, detected_lang, raw_duration)
+        if self.rl_agent and self.rl_agent.is_trained and rl_segments:
+            timeline_decisions = self.rl_agent.decide_timeline_plan(rl_segments, target_duration_sec=target_sec)
+            rl_applied = True
+        else:
+            # Rule-based craft fallback preserving all keeps with alternating zooms when multicam enabled
+            timeline_decisions = []
+            for idx, sg in enumerate(rl_segments):
+                act = 3 if (outline.enable_multicam_zoom and idx % 2 == 1) else 1
+                timeline_decisions.append({
+                    "segment_index": idx,
+                    "start": sg["start"],
+                    "end": sg["end"],
+                    "duration": sg["duration"],
+                    "text": sg["text"],
+                    "action_id": act,
+                    "action_name": "KEEP_PUNCHIN_ZOOM" if act == 3 else "KEEP_CLEAN",
+                })
 
-        # 5. Align visual effects & overlays with spoken words
+        for d in timeline_decisions:
+            nm = d.get("action_name", "KEEP_CLEAN")
+            rl_action_summary[nm] = rl_action_summary.get(nm, 0) + 1
+
+        # Kept intervals actually rendered (preserving fallback to keeps if RL tried dropping everything)
+        kept_decisions = [d for d in timeline_decisions if d.get("action_id", 1) != 0]
+        if not kept_decisions:
+            kept_decisions = timeline_decisions
+            for d in kept_decisions:
+                d["action_id"] = 1
+
+        render_keeps = [(float(d["start"]), float(d["end"])) for d in kept_decisions]
+        final_duration = round(sum(e - s for s, e in render_keeps), 2)
+
+        # 6. Align explicit visual effects + extract smart multilingual auto-callouts when sparse
         aligned_effects = self.align_effects_with_transcript(words, outline.visual_effects)
+        fx_dicts = [fx.model_dump() for fx in aligned_effects]
+        if not fx_dicts and words:
+            auto_calls = extract_callout_candidates(words, language=detected_lang, max_callouts=3)
+            for ac in auto_calls:
+                fx_dicts.append({
+                    "trigger_keyword_or_topic": ac["trigger_keyword"],
+                    "text_content": ac["text_content"],
+                    "timestamp_sec": ac["timestamp_sec"],
+                    "duration_sec": ac["duration_sec"],
+                    "position": ac["position"],
+                    "sound_effect": ac["sound_effect"],
+                })
 
-        # 6. Physical Video Rendering with Overlays & Intro/Outro Packaging
+        # 7. Physical Human Craft Video Rendering (Teaser hook, dynamic zooms, Unicode PNG cards, SFX mix, -14 LUFS)
         master_mp4 = str(out_dir / f"{safe_name}.mp4")
-        self._render_master_with_effects(
+        craft_res = self.craft_renderer.render_human_master(
             input_path=raw_video_path,
-            keep_intervals=keeps,
-            outline=outline,
-            aligned_effects=aligned_effects,
+            timeline_decisions=kept_decisions,
             output_path=master_mp4,
-            multicam_zoom=outline.enable_multicam_zoom
+            work_dir=out_dir / "assets",
+            enable_color_polish=True,
+            enable_music_bed=not media_signals.get("audio", {}).get("is_flat_tone", False),
+            intro_headline=outline.intro_headline if outline.enable_intro_hook else "",
+            intro_subtitle=outline.intro_subtitle if outline.enable_intro_hook else "",
+            accent_hex=outline.intro_accent_color,
+            visual_effects=fx_dicts,
         )
 
-        # 7. DaVinci Resolve Timeline with multi-track layout
+        # Include teaser interval in evaluation intervals if cold-open teaser was prepended
+        eval_keeps = list(render_keeps)
+        if craft_res.get("teaser_hook_prepended"):
+            t_clips = [d for i, d in enumerate(kept_decisions) if d.get("action_id") == 5 and i >= 2]
+            if t_clips:
+                ts_s = float(t_clips[0]["start"])
+                ts_e = min(float(t_clips[0]["end"]), ts_s + 4.0)
+                eval_keeps.insert(0, (ts_s, ts_e))
+                final_duration = round(sum(e - s for s, e in eval_keeps), 2)
+
+        # 8. DaVinci Resolve Timeline & Multilingual Subtitle Exports
         fcpxml_file = str(out_dir / "master_timeline.fcpxml")
-        fcpxml_markup = self.exporter.generate_fcpxml(raw_video_path, keeps, project_name=safe_name)
+        fcpxml_markup = self.exporter.generate_fcpxml(raw_video_path, eval_keeps, project_name=safe_name)
         with open(fcpxml_file, "w", encoding="utf-8") as f:
             f.write(fcpxml_markup)
 
         edl_file = str(out_dir / "master_cuts.edl")
-        edl_markup = self.exporter.generate_edl(raw_video_path, keeps, title=safe_name)
+        edl_markup = self.exporter.generate_edl(raw_video_path, eval_keeps, title=safe_name)
         with open(edl_file, "w", encoding="utf-8") as f:
             f.write(edl_markup)
 
@@ -381,26 +541,26 @@ class HumanVideoEditor:
         with open(ass_file, "w", encoding="utf-8") as f:
             f.write(ass_markup)
 
-        # 8. YouTube Upload Pack & Chapter Timestamps
-        chapters = self._generate_youtube_chapters(keeps, outline, words)
+        # 9. Smart Multilingual Chapters & YouTube Upload Pack
+        chapters = self._generate_youtube_chapters(eval_keeps, outline, words)
         upload_pack = {
             "title": outline.video_title,
             "description": (
                 f"{outline.video_title}\n\n"
                 f"⏱️ TIMESTAMPS & CHAPTERS:\n{chapters}\n\n"
                 f"🔔 {outline.outro_headline} - {outline.outro_channel_handle}\n"
-                f"Edited with Autonomous YouTube Studio (Open-Source Editor Engine)"
+                f"Edited with Autonomous YouTube Studio (Neural + RL PPO Engine)"
             ),
             "chapters_text": chapters,
             "tags": [
-                outline.video_title.split()[0], "YouTube Growth", "2026 Reality Test",
-                "Creator Workflow", "Autonomous Editing"
+                outline.video_title.split()[0], "YouTube Growth", "Creator Workflow",
+                detected_lang.upper(), "Autonomous Editing"
             ],
             "end_screen_card": f"Subscribe Call: {outline.outro_channel_handle}"
         }
 
-        # 9. Quality Evaluation
-        eval_report = self.evaluator.evaluate_full_master(raw_video_path, master_mp4, keeps)
+        # 10. Quality Evaluation
+        eval_report = self.evaluator.evaluate_full_master(raw_video_path, master_mp4, eval_keeps)
 
         return HumanEditMasterResult(
             edit_id=edit_id,
@@ -412,14 +572,19 @@ class HumanVideoEditor:
             final_duration_formatted=f"{int(final_duration//60):02d}:{int(final_duration%60):02d}",
             original_duration_sec=raw_duration,
             final_duration_sec=final_duration,
-            time_saved_sec=round(raw_duration - final_duration, 2),
-            overlays_applied_count=len(aligned_effects),
-            sfx_cues_rendered=len([e for e in aligned_effects if e.sound_effect != "none"]) + 2,
+            time_saved_sec=round(max(0.0, raw_duration - final_duration), 2),
+            overlays_applied_count=len(aligned_effects) if outline.visual_effects else craft_res.get("overlays_rendered", 0),
+            sfx_cues_rendered=max(craft_res.get("sfx_rendered", 0), len([e for e in aligned_effects if e.sound_effect != "none"])),
             retakes_purged_count=retakes_count,
             youtube_upload_pack=upload_pack,
             quality_score=eval_report.overall_score,
             quality_grade=eval_report.grade,
-            broadcast_badges=eval_report.badges
+            broadcast_badges=eval_report.badges,
+            detected_language=detected_lang,
+            rl_policy_applied=rl_applied,
+            teaser_hook_prepended=bool(craft_res.get("teaser_hook_prepended", False)),
+            is_simulated_transcript=is_sim_tx,
+            rl_action_summary=rl_action_summary
         )
 
     def edit_video_from_prompt(
@@ -535,24 +700,10 @@ class HumanVideoEditor:
         outline: VideoOutlinePlan,
         words: List[Dict[str, Any]]
     ) -> str:
-        """Generates accurate timecoded YouTube chapter markers."""
-        chapters = ["00:00 - Intro & Hook: " + outline.intro_headline]
-        
-        # Calculate running timeline seconds
-        elapsed = 0.0
-        for i, (start, end) in enumerate(keep_intervals):
-            dur = end - start
-            elapsed += dur
-            m = int(elapsed // 60)
-            s = int(elapsed % 60)
-            timecode = f"{m:02d}:{s:02d}"
-            
-            # Place chapter markers at key intervals
-            if i == len(keep_intervals) // 3:
-                chapters.append(f"{timecode} - Core Insights & Proofs")
-            elif i == (2 * len(keep_intervals)) // 3:
-                chapters.append(f"{timecode} - Deep Dive & Real Test")
-            elif i == len(keep_intervals) - 1:
-                chapters.append(f"{timecode} - Final Verdict & {outline.outro_headline}")
-
-        return "\n".join(chapters)
+        """Generates accurate, spoken-content-driven YouTube chapter markers in any language."""
+        return extract_smart_chapters(
+            keep_intervals=keep_intervals,
+            words=words,
+            intro_headline=f"Intro & Hook: {outline.intro_headline}",
+            max_chapters=6,
+        )

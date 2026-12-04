@@ -2,6 +2,11 @@ import os
 import subprocess
 from typing import List, Dict, Any, Tuple
 from studio.config import settings
+from studio.edit_engine.multilingual_nlp import (
+    is_filler_token,
+    normalize_unicode,
+    SENTENCE_END_CHARS,
+)
 
 FILLER_WORDS = {
     "en": {"um", "uh", "like", "err", "ah", "hmm", "you know"},
@@ -11,7 +16,7 @@ FILLER_WORDS = {
 
 
 class AudioEditProcessor:
-    """Detects silences, strips filler words, normalizes loudness (EBU R128 -14 LUFS), and computes keep intervals."""
+    """Detects silences, strips multilingual filler words, normalizes loudness (EBU R128 -14 LUFS), and computes keep intervals."""
 
     def __init__(
         self,
@@ -31,8 +36,7 @@ class AudioEditProcessor:
         remove_fillers: bool = True,
         preserve_rhetorical_pauses: bool = True
     ) -> Dict[str, Any]:
-        """Compute human-natural cut segments with speech transient protection and rhetorical breathing pauses."""
-        fillers = FILLER_WORDS.get(language, FILLER_WORDS["en"])
+        """Compute human-natural cut segments with speech transient protection and rhetorical breathing pauses in any language."""
         cut_intervals = []
         keep_intervals = []
 
@@ -54,11 +58,14 @@ class AudioEditProcessor:
 
         for i in range(len(words)):
             w = words[i]
-            word_clean = w["word"].strip().lower()
-            ends_sentence = w["word"].strip().endswith((".", "!", "?", ":"))
+            word_norm = normalize_unicode(w.get("word", ""))
+            ends_sentence = word_norm.endswith(SENTENCE_END_CHARS)
 
-            # Filler word detection
-            is_filler = remove_fillers and (word_clean in fillers)
+            # Universal multilingual filler word detection (exact lexicon + acoustic hesitation pattern)
+            is_filler = remove_fillers and (
+                is_filler_token(w, language)
+                or word_norm.lower() in FILLER_WORDS.get((language or "en")[:2], set())
+            )
 
             if is_filler:
                 if current_keep_start < w["start"]:

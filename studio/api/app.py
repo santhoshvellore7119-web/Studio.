@@ -3,7 +3,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from studio.config import settings
 from studio.database.session import init_db
-from studio.api.routes import ideas, scripts, editing, feedback, personalization
+from studio.api.routes import ideas, scripts, editing, feedback, personalization, sync
 
 
 @asynccontextmanager
@@ -36,6 +36,7 @@ app.include_router(scripts.router)
 app.include_router(editing.router)
 app.include_router(feedback.router)
 app.include_router(personalization.router)
+app.include_router(sync.router)
 
 
 @app.get("/")

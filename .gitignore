@@ -26,6 +26,11 @@ data/dpo_datasets/*
 !data/dpo_datasets/.gitkeep
 data/sfx/*
 !data/sfx/.gitkeep
+data/corpus/
+data/bin/
+data/test_real_dl/
+data/client_secrets.json
+data/yt_oauth_token.json
 data/*.db
 data/*.sqlite3
 

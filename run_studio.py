@@ -212,7 +212,20 @@ def main():
     human_parser.add_argument("--target-mins", type=float, default=6.5, help="Target duration in minutes")
     human_parser.add_argument("--intro-title", default="2026 REALITY TEST", help="Intro hook headline")
     human_parser.add_argument("--outro-handle", default="@TamilTechOfficial", help="Channel handle for outro CTA")
-    human_parser.add_argument("--language", default="en", help="Language code")
+    human_parser.add_argument("--language", default="auto", help="Language code or 'auto' for any language")
+
+    harvest_parser = subparsers.add_parser("harvest", help="Harvest real multi-genre YouTube videos (heatmaps + transcripts) from the internet")
+    harvest_parser.add_argument("--max-videos", type=int, default=80, help="Max new real videos to crawl")
+
+    tn_parser = subparsers.add_parser("train-neural", help="Train PyTorch Neural Outlier Net, Neural Retention Transformer & RL PPO Editing Policy")
+    tn_parser.add_argument("--harvest", action="store_true", help="Also crawl new real videos before training")
+    tn_parser.add_argument("--max-videos", type=int, default=60)
+    tn_parser.add_argument("--epochs", type=int, default=35)
+    tn_parser.add_argument("--rl-updates", type=int, default=35)
+
+    sync_parser = subparsers.add_parser("sync-channel", help="Zero-credential live sync of public YouTube channel metrics & heatmaps into Studio DB")
+    sync_parser.add_argument("--channel", required=True, help="YouTube channel handle (e.g. @MKBHD) or URL")
+    sync_parser.add_argument("--max-videos", type=int, default=12)
 
     args = parser.parse_args()
 
@@ -375,6 +388,31 @@ def main():
         print(f"   • Quality Grade: {res.quality_grade} ({res.quality_score}/100)")
         print("\n[⏱️ YouTube Chapters & Timestamps]")
         print(res.youtube_upload_pack["chapters_text"])
+    elif args.command == "harvest":
+        from studio.training.internet_harvester import InternetVideoHarvester
+        print("[*] Crawling real multi-genre, multilingual YouTube corpus via yt-dlp...")
+        res = InternetVideoHarvester().harvest_corpus(max_new_videos=args.max_videos)
+        print("Harvest Summary:", res)
+    elif args.command == "train-neural":
+        from studio.models.training_orchestrator import NeuralRLTrainingOrchestrator
+        print("[*] Training PyTorch Neural Networks + RL PPO Editing Policy on real corpus...")
+        rep = NeuralRLTrainingOrchestrator().train_all_models(
+            harvest_new=args.harvest,
+            max_new_videos=args.max_videos,
+            outlier_epochs=args.epochs,
+            retention_epochs=args.epochs + 5,
+            rl_updates=args.rl_updates,
+        )
+        print("Neural & RL Training Report:", rep)
+    elif args.command == "sync-channel":
+        from studio.integrations.youtube_studio_sync import YouTubeStudioSyncManager
+        init_db()
+        db = SessionLocal()
+        try:
+            res = YouTubeStudioSyncManager().sync_public_channel(args.channel, db=db, max_videos=args.max_videos)
+            print("Public YouTube Studio Sync Result:", res)
+        finally:
+            db.close()
     elif args.command == "test":
         run_tests()
     else:

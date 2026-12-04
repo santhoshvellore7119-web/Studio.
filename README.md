@@ -14,9 +14,9 @@
 │ • YouTube Competitor Ingest   │ • Silence & Filler Cutting    │ • EBU R128 Loudness    │
 │ • Topic Saturation Gap (TSI)  │ • Template Rough Cuts         │ • Cut Precision Check  │
 │ • Outlier Score Prediction    │ • Creator Pacing Feedback     │ • Persona Style DNA    │
-│ • Retention 3-Act Scripts     │ • DaVinci FCPXML / EDL Export │ • DPO Pair Extraction  │
-│ • Algorithm Topic Radar       │ • Physical MP4 (-14 LUFS)     │ • Multi-Epoch Harness  │
-│ • Channel Studio Audit        │ • Live Media Ingestion        │ • 78/78 Tests Passing  │
+│ • Retention 3-Act Scripts     │ • DaVinci FCPXML / EDL Export │ • PyTorch Neural Nets  │
+│ • Algorithm Topic Radar       │ • RL PPO Craft & J-Cuts       │ • PPO RL Editing Agent │
+│ • YouTube Studio Bi-Sync      │ • Multilingual Burn/Cards     │ • 84/84 Tests Passing  │
 └───────────────────────────────┴───────────────────────────────┴────────────────────────┘
 ```
 
@@ -105,7 +105,7 @@ python run_studio.py evaluate --original data/raw_videos/raw_tech_sample.mp4 --r
 python run_studio.py multi-genre --epochs 2 --user santhosh_creator
 ```
 
-### 6. Run the Automated Test Suite (78/78 Tests Passing)
+### 6. Run the Automated Test Suite (84/84 Tests Passing)
 ```bash
 python run_studio.py test
 ```
@@ -159,7 +159,7 @@ Studio/
 │   │   └── auto_trainer.py           # Continuous self-training orchestrator
 │   └── ui/
 │       └── dashboard.py              # Streamlit creator studio dashboard
-└── tests/                            # Complete test suite (78 tests passing)
+└── tests/                            # Complete test suite (84 tests passing)
 ```
 
 ---

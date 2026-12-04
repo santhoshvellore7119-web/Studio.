@@ -48,17 +48,18 @@ class SubtitleGenerator:
     def generate_karaoke_ass(
         self,
         words: List[Dict[str, Any]],
-        video_width: int = 1080,
-        video_height: int = 1920,
-        font_name: str = "Montserrat",
-        font_size: int = 68
+        video_width: int = 1920,
+        video_height: int = 1080,
+        font_name: str = "Nirmala UI",
+        font_size: int = 58
     ) -> str:
         """
         Generate Advanced SubStation Alpha (.ass) subtitle file with word-by-word
-        karaoke glowing highlight effect for viral Shorts.
+        karaoke glowing highlight effect supporting Unicode/multilingual scripts across 16:9 and 9:16 video.
         """
+        margin_v = 280 if video_height > video_width else 72
         header = f"""[Script Info]
-Title: Viral YouTube Shorts Subtitles
+Title: Autonomous YouTube Studio Multilingual Subtitles
 ScriptType: v4.00+
 WrapStyle: 0
 ScaledBorderAndShadow: yes
@@ -67,8 +68,8 @@ PlayResY: {video_height}
 
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
-Style: Default,{font_name},{font_size},&H00FFFFFF,&H0000FFFF,&H00000000,&H80000000,-1,0,0,0,100,100,0,0,1,5,3,2,40,40,280,1
-Style: Highlight,{font_name},{font_size},&H0000F5FF,&H00FFFFFF,&H00000000,&H80000000,-1,0,0,0,105,105,0,0,1,6,4,2,40,40,280,1
+Style: Default,{font_name},{font_size},&H00FFFFFF,&H0000FFFF,&H00000000,&H80000000,-1,0,0,0,100,100,0,0,1,4,2,2,40,40,{margin_v},1
+Style: Highlight,{font_name},{font_size},&H0000F5FF,&H00FFFFFF,&H00000000,&H80000000,-1,0,0,0,105,105,0,0,1,5,3,2,40,40,{margin_v},1
 
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
