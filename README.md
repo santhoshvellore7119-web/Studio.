@@ -16,7 +16,7 @@
 │ • Outlier Score Prediction    │ • Creator Pacing Feedback     │ • Persona Style DNA    │
 │ • Retention 3-Act Scripts     │ • DaVinci FCPXML / EDL Export │ • PyTorch Neural Nets  │
 │ • Algorithm Topic Radar       │ • RL PPO Craft & J-Cuts       │ • PPO RL Editing Agent │
-│ • YouTube Studio Bi-Sync      │ • Multilingual Burn/Cards     │ • 84/84 Tests Passing  │
+│ • YouTube Studio Bi-Sync      │ • Multilingual Burn/Cards     │ • 95/95 Tests Passing  │
 └───────────────────────────────┴───────────────────────────────┴────────────────────────┘
 ```
 
@@ -39,7 +39,11 @@
 ### 3. Closed-Loop Self-Training & Personalization
 * **Creator Style DNA ("To a T") (`persona_engine.py`)**: Reverse-engineers signature catchphrases, slang, hook length, sentence complexity, and enforces strict **forbidden word filters** (never say cringe clichés).
 * **Script Diff Engine (`diff_engine.py`)**: Tracks creator revisions against AI drafts to generate Direct Preference Optimization (**DPO**) training pairs (`dpo_training_dataset.jsonl`).
-* **Multi-Genre Mass Training Benchmark (`real_media_benchmark.py`, `trainer_harness.py`)**: Stress-tests ingestion, editing, physical rendering, and evaluation across 7 formats with continuous model convergence ($R^2 \ge 0.85$, $100\%$ loudness compliance).
+* **Multi-Genre Synthetic Benchmark (`real_media_benchmark.py`, `trainer_harness.py`)**: Stress-tests ingestion, editing, physical rendering, and audio/container evaluation across 7 formats using offline/generated feature benchmarks ($R^2 \ge 0.85$ on synthetic feature distributions — measures internal pipeline fit rather than real-world CTR/view generalization).
+* **Real Internet Corpus Training (`internet_harvester.py`, `training_orchestrator.py`)**: Crawls public YouTube videos, Most-Replayed heatmaps, and captions via `yt-dlp` (`160` videos across `9` languages and `21` genres; `105` with real heatmaps). Holdout metrics recorded in `data/models/neural_rl_training_report.json`:
+  * `NeuralOutlierNet` (`120 train / 20 val / 20 test`): `80.0%` viral holdout accuracy, `0.3955` Spearman ρ (`test_r2_log = -0.0696` on small holdout).
+  * `NeuralRetentionTransformer` (`78 train / 13 val / 14 test`): `0.2118` Pearson `r`, `0.2714` top-20% peak recall, `0.0495` test MSE.
+  * `PPOEditorAgent` (`84 train / 21 test` corpus-derived MDP episodes): `+39.758` reward improvement (`19.944 -> 59.702`), `85.59%` retake purge accuracy under heuristic RL environment rewards (not yet A/B tested on live viewer retention).
 
 ---
 
@@ -53,11 +57,17 @@
 
 ### Installation
 ```bash
-# Clone the repository (specify directory name 'studio' to avoid trailing dot issues on Windows/Linux)
+# Note: The upstream GitHub repository name currently ends with a dot ('Studio.').
+# Specifying 'studio' as the target directory avoids trailing-dot issues on Windows/Linux:
 git clone https://github.com/santhoshvellore7119-web/Studio..git studio
 cd studio
 pip install -r requirements.txt
 ```
+
+### 🔐 API Security, CORS & Path Safety (`studio/security.py`)
+* **Authentication**: Set `STUDIO_API_KEY="your-secret-key"` before exposing FastAPI beyond localhost. All `/api/*` endpoints verify `X-API-Key` or `Authorization: Bearer <token>` (leaving `/health` open). When unset, local-only dev mode runs without blocking CLI/Streamlit workflows.
+* **CORS**: Origins default to localhost dev ports (`STUDIO_CORS_ORIGINS` comma-separated) with `allow_credentials=False` (never wildcard `*` with credentials).
+* **Path & Interval Validation**: Export names reject path separators and `..` traversal, API file paths are scoped to `data/`, reversed/empty cut intervals (e.g. `[5, 1]`) are rejected (`HTTP 400`), and `ProductionEvaluator` strictly fails broken/empty MP4 streams (`<= 15`, `Grade F`, `youtube_ready: False`).
 
 ### 🛡️ Simulation Transparency & Fallbacks
 When third-party APIs, speech models, or local LLMs are absent or offline, Studio gracefully maintains pipeline flow by activating calibrated offline simulators:
@@ -105,7 +115,7 @@ python run_studio.py evaluate --original data/raw_videos/raw_tech_sample.mp4 --r
 python run_studio.py multi-genre --epochs 2 --user santhosh_creator
 ```
 
-### 6. Run the Automated Test Suite (84/84 Tests Passing)
+### 6. Run the Automated Test Suite (95/95 Tests Passing)
 ```bash
 python run_studio.py test
 ```
@@ -122,6 +132,7 @@ Studio/
 ├── configs/                          # System configurations
 ├── studio/
 │   ├── config.py                     # System settings & binary resolution
+│   ├── security.py                   # Path traversal protection, interval validation, API auth
 │   ├── database/
 │   │   ├── models.py                 # SQLAlchemy schemas (Channels, Scripts, DPO, CreatorProfiles)
 │   │   ├── session.py                # Database connection engine
@@ -159,7 +170,7 @@ Studio/
 │   │   └── auto_trainer.py           # Continuous self-training orchestrator
 │   └── ui/
 │       └── dashboard.py              # Streamlit creator studio dashboard
-└── tests/                            # Complete test suite (84 tests passing)
+└── tests/                            # Complete test suite (95 tests passing)
 ```
 
 ---

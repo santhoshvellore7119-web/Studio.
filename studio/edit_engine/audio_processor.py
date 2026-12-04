@@ -1,4 +1,3 @@
-import os
 import subprocess
 from typing import List, Dict, Any, Tuple
 from studio.config import settings
@@ -86,7 +85,7 @@ class AudioEditProcessor:
                     segment_end = min(total_duration, w["end"] + self.tail_out_padding)
                     if current_keep_start < segment_end:
                         keep_intervals.append((round(current_keep_start, 3), round(segment_end, 3)))
-                    
+
                     cut_start = segment_end
                     cut_end = max(segment_end, next_w["start"] - self.lead_in_padding)
                     if cut_end - cut_start > 0.08:
@@ -102,7 +101,7 @@ class AudioEditProcessor:
 
         # Deduplicate and merge overlapping keep intervals
         merged_keeps = self._merge_intervals(keep_intervals)
-        
+
         saved_sec = sum(end - start for start, end, _ in cut_intervals)
         cut_pct = (saved_sec / total_duration * 100.0) if total_duration > 0 else 0.0
 
@@ -132,7 +131,7 @@ class AudioEditProcessor:
         """Construct FFmpeg select filter for non-destructive audio/video concatenation."""
         if not keep_intervals:
             return ""
-        
+
         select_parts = [f"between(t,{start},{end})" for start, end in keep_intervals]
         filter_expr = "+".join(select_parts)
         return (

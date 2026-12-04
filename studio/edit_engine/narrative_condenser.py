@@ -1,6 +1,6 @@
 import re
 from typing import List, Dict, Any, Tuple, Optional
-from pydantic import BaseModel, Field
+from pydantic import BaseModel
 
 
 class CondensedSegment(BaseModel):
@@ -158,7 +158,7 @@ class NarrativeCondenser:
         # 3. Restore chronological order
         final_indices = sorted(list(selected_indices))
         selected_intervals = [(scored_segments[i].start_sec, scored_segments[i].end_sec) for i in final_indices]
-        
+
         # Merge adjacent intervals that are less than 0.4s apart
         merged_intervals = []
         for s, e in selected_intervals:

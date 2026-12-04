@@ -10,7 +10,7 @@ from studio.edit_engine.subtitle_generator import SubtitleGenerator
 from studio.edit_engine.shorts_clipper import ShortsClipper
 from studio.edit_engine.broll_matcher import BRollMatcher
 from studio.edit_engine.fcpxml_exporter import DaVinciExporter
-from studio.edit_engine.templates import TemplateManager, VideoEditTemplate
+from studio.edit_engine.templates import TemplateManager
 from studio.edit_engine.rough_cutter import RoughCutter
 from studio.feedback_loop.rough_edit_feedback import RoughEditFeedbackEngine
 from studio.edit_engine.final_assembler import FinalOutletAssembler
@@ -18,9 +18,19 @@ from studio.edit_engine.media_downloader import MediaDownloader
 from studio.edit_engine.video_renderer import PhysicalVideoRenderer
 from studio.evaluation.benchmark_suite import ProductionEvaluator
 from studio.edit_engine.professional_editor import ProfessionalVideoEditor
-from studio.edit_engine.human_editor_engine import HumanVideoEditor, VideoOutlinePlan, VisualEffectItem
+from studio.edit_engine.human_editor_engine import HumanVideoEditor, VideoOutlinePlan
+from studio.security import (
+    require_api_auth,
+    resolve_safe_data_path,
+    sanitize_output_name,
+    validate_keep_intervals,
+)
 
-router = APIRouter(prefix="/api/editing", tags=["Edit Engine"])
+router = APIRouter(
+    prefix="/api/editing",
+    tags=["Edit Engine"],
+    dependencies=[Depends(require_api_auth)],
+)
 
 transcriber = MultilingualTranscriber()
 audio_processor = AudioEditProcessor()
@@ -72,7 +82,12 @@ class ExportDaVinciRequest(BaseModel):
 @router.post("/analyze-cuts")
 def analyze_cuts(req: AnalyzeCutsRequest):
     """Transcribe and compute non-destructive silence and filler cuts."""
-    tx_res = transcriber.transcribe(req.audio_or_video_path, req.language)
+    try:
+        safe_path = str(resolve_safe_data_path(req.audio_or_video_path))
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    tx_res = transcriber.transcribe(safe_path, req.language)
     words = tx_res.get("words", [])
     duration = tx_res.get("duration", 10.0)
 
@@ -87,7 +102,9 @@ def analyze_cuts(req: AnalyzeCutsRequest):
     return {
         "transcript": tx_res["full_text"],
         "word_tokens": words,
-        "cuts_analysis": cuts_analysis
+        "cuts_analysis": cuts_analysis,
+        "is_simulated": bool(tx_res.get("is_simulated", False)),
+        "warning": tx_res.get("warning"),
     }
 
 
@@ -132,17 +149,23 @@ def match_broll(req: MatchBRollRequest):
 @router.post("/export-davinci")
 def export_davinci_timeline(req: ExportDaVinciRequest):
     """Export timeline project to FCPXML or CMX 3600 EDL for DaVinci Resolve."""
+    try:
+        safe_media = str(resolve_safe_data_path(req.media_filepath))
+        intervals = validate_keep_intervals(req.keep_intervals)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
     if req.format.lower() == "edl":
         markup = davinci_exporter.generate_edl(
-            req.media_filepath,
-            req.keep_intervals,
+            safe_media,
+            intervals,
             req.project_name
         )
         extension = "edl"
     else:
         markup = davinci_exporter.generate_fcpxml(
-            req.media_filepath,
-            req.keep_intervals,
+            safe_media,
+            intervals,
             req.project_name
         )
         extension = "fcpxml"
@@ -158,7 +181,7 @@ def export_davinci_timeline(req: ExportDaVinciRequest):
         "format": extension,
         "file_path": str(out_file),
         "markup": markup[:500] + "... (truncated)",
-        "cuts_count": len(req.keep_intervals)
+        "cuts_count": len(intervals)
     }
 
 
@@ -192,9 +215,14 @@ def list_video_templates():
 @router.post("/rough-cut")
 def generate_rough_cut(req: CreateRoughCutRequest):
     """Generate rough assembly from raw footage according to the specified template."""
+    try:
+        safe_media = str(resolve_safe_data_path(req.media_path))
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
     template = template_manager.get_template(req.template_id)
     manifest = rough_cutter.create_rough_cut(
-        media_path=req.media_path,
+        media_path=safe_media,
         template=template,
         language=req.language,
         user_id=req.user_id
@@ -249,18 +277,27 @@ class EvaluateMasterRequest(BaseModel):
 @router.post("/download-source")
 def download_source_media(req: DownloadSourceRequest):
     """Download video and extract 16kHz audio stream from online platforms or curated samples."""
-    res = media_downloader.download_media(req.url_or_id, req.output_name)
+    try:
+        res = media_downloader.download_media(req.url_or_id, req.output_name)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
     return res
 
 
 @router.post("/render-physical")
 def render_physical_video(req: PhysicalRenderRequest):
     """Execute FFmpeg to physically cut and render the master MP4 with -14 LUFS audio."""
-    out_name = req.output_name or "master_render"
-    out_path = str(settings.exports_dir / f"{out_name}.mp4")
+    try:
+        safe_input = str(resolve_safe_data_path(req.input_media_path))
+        safe_out_name = sanitize_output_name(req.output_name, default_prefix="master_render")
+        intervals = validate_keep_intervals(req.keep_intervals)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    out_path = str(settings.exports_dir / f"{safe_out_name}.mp4")
     res = physical_renderer.render_final_video(
-        input_media_path=req.input_media_path,
-        keep_intervals=req.keep_intervals,
+        input_media_path=safe_input,
+        keep_intervals=intervals,
         output_mp4_path=out_path,
         target_lufs=req.target_lufs,
         aspect_ratio=req.aspect_ratio
@@ -271,9 +308,15 @@ def render_physical_video(req: PhysicalRenderRequest):
 @router.post("/evaluate-master")
 def evaluate_master_production(req: EvaluateMasterRequest):
     """Evaluate master MP4 against YouTube broadcast loudness (EBU R128) and stream integrity."""
+    try:
+        safe_orig = str(resolve_safe_data_path(req.original_path))
+        safe_rendered = str(resolve_safe_data_path(req.rendered_path))
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
     report = production_evaluator.evaluate_full_master(
-        original_path=req.original_path,
-        rendered_path=req.rendered_path,
+        original_path=safe_orig,
+        rendered_path=safe_rendered,
         keep_intervals=req.keep_intervals
     )
     return report.model_dump()
@@ -292,13 +335,23 @@ class ProfessionalEditRequest(BaseModel):
 @router.post("/pro-edit")
 def process_professional_edit(req: ProfessionalEditRequest):
     """Transform 15-30 min raw footage into concise, professional master with retakes purged and multi-cam zooms."""
+    try:
+        safe_raw = str(resolve_safe_data_path(req.raw_video_path))
+        safe_out = (
+            sanitize_output_name(req.output_name, default_prefix="pro_master")
+            if req.output_name is not None
+            else None
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
     result = pro_editor.process_raw_longform_video(
-        raw_video_path=req.raw_video_path,
+        raw_video_path=safe_raw,
         target_preset=req.target_preset,
         custom_target_mins=req.custom_target_mins,
         enable_retake_purge=req.enable_retake_purge,
         enable_multicam_zoom=req.enable_multicam_zoom,
-        output_name=req.output_name,
+        output_name=safe_out,
         language=req.language
     )
     return result.model_dump()
@@ -314,11 +367,21 @@ class HumanEditRequest(BaseModel):
 @router.post("/human-edit")
 def process_human_edit(req: HumanEditRequest):
     """Real-time YouTube human editor simulation: edits raw footage according to creative outline, effects, spoken overlays, and outro CTA."""
+    try:
+        safe_raw = str(resolve_safe_data_path(req.raw_video_path))
+        safe_out = (
+            sanitize_output_name(req.output_name, default_prefix="human_master")
+            if req.output_name is not None
+            else None
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
     result = human_editor.edit_video_from_outline(
-        raw_video_path=req.raw_video_path,
+        raw_video_path=safe_raw,
         outline=req.outline,
         language=req.language,
-        output_name=req.output_name
+        output_name=safe_out
     )
     return result.model_dump()
 

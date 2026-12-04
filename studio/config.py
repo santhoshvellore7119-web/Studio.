@@ -13,7 +13,7 @@ DPO_DIR = DATA_DIR / "dpo_datasets"
 BIN_DIR = DATA_DIR / "bin"
 CORPUS_DIR = DATA_DIR / "corpus"
 
-for d in [DATA_DIR, CACHE_DIR, EXPORTS_DIR, MODELS_DIR, DPO_DIR, BIN_DIR, CORPUS_DIR]:
+for d in [DATA_DIR, DATA_DIR / "raw_videos", CACHE_DIR, EXPORTS_DIR, MODELS_DIR, DPO_DIR, BIN_DIR, CORPUS_DIR]:
     d.mkdir(parents=True, exist_ok=True)
 
 
@@ -53,7 +53,7 @@ class Settings(BaseModel):
     app_name: str = "Autonomous YouTube Studio"
     version: str = "1.0.0"
     debug: bool = False
-    
+
     # Base Directories
     base_dir: Path = BASE_DIR
     data_dir: Path = DATA_DIR
@@ -64,26 +64,36 @@ class Settings(BaseModel):
     bin_dir: Path = BIN_DIR
     corpus_dir: Path = CORPUS_DIR
     raw_videos_dir: Path = DATA_DIR / "raw_videos"
-    
+
     # Storage & DB
     database_url: str = Field(default_factory=lambda: os.getenv("DATABASE_URL", f"sqlite:///{DATA_DIR}/studio.db"))
-    cache_dir: Path = CACHE_DIR
-    exports_dir: Path = EXPORTS_DIR
-    dpo_dir: Path = DPO_DIR
-    
+
     # FFmpeg & Audio Processing
     ffmpeg_path: str = Field(default_factory=get_ffmpeg_path)
     target_lufs: float = -14.0
     silence_db_threshold: float = -32.0
     silence_min_duration_sec: float = 0.35
-    
+
     # Ollama & LLM
     ollama_base_url: str = Field(default_factory=lambda: os.getenv("OLLAMA_BASE_URL", "http://localhost:11434"))
     ollama_model: str = Field(default_factory=lambda: os.getenv("OLLAMA_MODEL", "qwen3.5:4b"))
-    
+
     # YouTube API
     youtube_api_key: str = Field(default_factory=lambda: os.getenv("YOUTUBE_API_KEY", ""))
-    
+
+    # Security & CORS (set STUDIO_API_KEY when deploying beyond localhost)
+    studio_api_key: str = Field(default_factory=lambda: os.getenv("STUDIO_API_KEY", ""))
+    cors_allowed_origins: list[str] = Field(
+        default_factory=lambda: [
+            origin.strip()
+            for origin in os.getenv(
+                "STUDIO_CORS_ORIGINS",
+                "http://localhost:8501,http://127.0.0.1:8501,http://localhost:3000,http://127.0.0.1:3000",
+            ).split(",")
+            if origin.strip()
+        ]
+    )
+
     # Supported Languages
     supported_languages: list[str] = ["en", "ta", "hi", "te", "es"]
     default_language: str = "en"

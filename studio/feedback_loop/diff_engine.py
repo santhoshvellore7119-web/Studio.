@@ -1,6 +1,6 @@
 import difflib
 import re
-from typing import Dict, Any, List, Tuple
+from typing import Dict, Any, List
 
 
 class ScriptDiffEngine:
@@ -11,8 +11,8 @@ class ScriptDiffEngine:
         seq = difflib.SequenceMatcher(None, original_text, edited_text)
         similarity_ratio = round(seq.ratio(), 3)
 
-        orig_lines = [l.strip() for l in original_text.splitlines() if l.strip()]
-        edit_lines = [l.strip() for l in edited_text.splitlines() if l.strip()]
+        orig_lines = [line.strip() for line in original_text.splitlines() if line.strip()]
+        edit_lines = [line.strip() for line in edited_text.splitlines() if line.strip()]
 
         differ = difflib.Differ()
         diff = list(differ.compare(orig_lines, edit_lines))
@@ -50,7 +50,7 @@ class ScriptDiffEngine:
     def _extract_first_hook(self, text: str) -> str:
         clean = re.sub(r"\[.*?\]", "", text)
         clean = re.sub(r"###.*?\n", "", clean).strip()
-        lines = [l.strip() for l in clean.splitlines() if l.strip()]
+        lines = [line.strip() for line in clean.splitlines() if line.strip()]
         return lines[0] if lines else ""
 
     def extract_preference_pairs(

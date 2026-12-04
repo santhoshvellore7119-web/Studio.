@@ -1,7 +1,6 @@
 import json
 import time
-from typing import Dict, Any, Optional, List
-from pathlib import Path
+from typing import Dict, Any, Optional
 from studio.config import settings
 from studio.training.internet_harvester import InternetVideoHarvester
 from studio.models.neural_outlier_net import NeuralOutlierTrainer

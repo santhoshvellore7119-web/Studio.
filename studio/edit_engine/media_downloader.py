@@ -1,10 +1,9 @@
-import os
 import json
 import shutil
 import subprocess
-from pathlib import Path
-from typing import Dict, Any, Optional, List, Tuple
+from typing import Dict, Any, Optional, Tuple
 from studio.config import settings
+from studio.security import sanitize_output_name
 
 RAW_VIDEOS_DIR = settings.raw_videos_dir
 RAW_VIDEOS_DIR.mkdir(parents=True, exist_ok=True)
@@ -65,10 +64,20 @@ class MediaDownloader:
         target_url = preset.get("url", url_or_id)
         effective_range = clip_range or preset.get("clip_range")
 
-        safe_name = output_name or f"video_{abs(hash(target_url)) % 100000}"
-        video_out = RAW_VIDEOS_DIR / f"{safe_name}.mp4"
-        audio_out = RAW_VIDEOS_DIR / f"{safe_name}.wav"
-        meta_out = RAW_VIDEOS_DIR / f"{safe_name}.meta.json"
+        safe_name = sanitize_output_name(
+            output_name,
+            default_prefix=f"video_{abs(hash(target_url)) % 100000}",
+        )
+        video_out = (RAW_VIDEOS_DIR / f"{safe_name}.mp4").resolve()
+        audio_out = (RAW_VIDEOS_DIR / f"{safe_name}.wav").resolve()
+        meta_out = (RAW_VIDEOS_DIR / f"{safe_name}.meta.json").resolve()
+        raw_root = RAW_VIDEOS_DIR.resolve()
+        if not (
+            video_out.is_relative_to(raw_root)
+            and audio_out.is_relative_to(raw_root)
+            and meta_out.is_relative_to(raw_root)
+        ):
+            raise ValueError("Resolved download target escapes raw_videos directory.")
 
         # If already downloaded, return cached paths with metadata
         if video_out.exists() and audio_out.exists():

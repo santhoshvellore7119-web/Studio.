@@ -1,4 +1,3 @@
-import pytest
 from studio.idea_engine.scriptwriter import RetentionScriptwriter
 
 

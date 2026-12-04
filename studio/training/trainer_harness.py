@@ -1,7 +1,6 @@
 import json
 import numpy as np
-from pathlib import Path
-from typing import Dict, Any, List, Tuple
+from typing import Dict, Any
 from sqlalchemy.orm import Session
 from studio.config import settings
 from studio.training.dataset_generator import LargeScaleDatasetGenerator
@@ -49,7 +48,7 @@ class IterativeTrainingHarness:
 
         # 1. Ingest dataset across formats and tailored to target genre
         dataset = self.generator.generate_dataset(n_samples=n_samples, custom_genre=target_genre)
-        
+
         # 80/20 train/test split
         split_idx = int(len(dataset) * 0.8)
         train_data = dataset[:split_idx]
@@ -78,7 +77,7 @@ class IterativeTrainingHarness:
 
             mae = float(np.mean(np.abs(y_true - y_pred)))
             mse = float(np.mean((y_true - y_pred) ** 2))
-            
+
             # R2 Score calculation
             ss_tot = np.sum((y_true - np.mean(y_true)) ** 2)
             ss_res = np.sum((y_true - y_pred) ** 2)

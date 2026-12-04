@@ -115,13 +115,13 @@ class PersonaEngine:
         3. Recalculates average hook length.
         """
         profile = self.get_or_create_profile(db, user_id)
-        
+
         orig_phrases = [p.strip() for p in re.split(r"[.\n!?]", original_text) if len(p.strip()) > 8]
         edit_phrases = [p.strip() for p in re.split(r"[.\n!?]", edited_text) if len(p.strip()) > 8]
 
         # Extract deleted phrases
         deleted = [p for p in orig_phrases if p not in edited_text and len(p.split()) >= 3]
-        
+
         # Extract added phrases
         added = [p for p in edit_phrases if p not in original_text and len(p.split()) >= 3]
 
@@ -143,7 +143,7 @@ class PersonaEngine:
         profile.signature_catchphrases = json.dumps(list(current_signatures)[:30], ensure_ascii=False)
 
         # Recalculate target hook word count
-        first_line = [l.strip() for l in re.sub(r"[#*\[\]]", "", edited_text).splitlines() if l.strip()]
+        first_line = [line.strip() for line in re.sub(r"[#*\[\]]", "", edited_text).splitlines() if line.strip()]
         if first_line:
             new_hook_len = len(first_line[0].split())
             if 4 <= new_hook_len <= 30:
@@ -201,7 +201,7 @@ class PersonaEngine:
             db.add(sample)
 
             clean = re.sub(r"[#*\[\]]", "", text).strip()
-            lines = [l.strip() for l in clean.splitlines() if l.strip()]
+            lines = [line.strip() for line in clean.splitlines() if line.strip()]
             if lines:
                 openings.append(lines[0])
                 hook_lengths.append(len(lines[0].split()))

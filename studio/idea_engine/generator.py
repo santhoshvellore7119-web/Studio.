@@ -51,10 +51,10 @@ class IdeaGenerator:
     ) -> List[Dict[str, Any]]:
         """Generate diverse idea candidates across any domain and score them via Outlier ML."""
         clean_topic = topic.strip() or "Interesting Discoveries"
-        
+
         # 1. First try LLM with a fast timeout if available
         raw_ideas = self._query_llm_fast(clean_topic, niche, language, audience, count)
-        
+
         # 2. If LLM unavailable or slow, generate rich universal algorithmic ideas
         if not raw_ideas or len(raw_ideas) < count:
             heuristic_ideas = self._synthesize_universal_ideas(clean_topic, niche, language, audience, count, angle_preference)

@@ -1,6 +1,5 @@
 import datetime
-import json
-from typing import Optional, List, Dict, Any
+from typing import Dict, Any
 from sqlalchemy import (
     Column, Integer, String, Float, DateTime, Text, Boolean, ForeignKey
 )

@@ -1,9 +1,7 @@
-import os
 import re
 import joblib
 import numpy as np
-from pathlib import Path
-from typing import List, Dict, Any, Tuple
+from typing import List, Tuple
 from sklearn.ensemble import GradientBoostingRegressor
 from studio.config import settings
 
@@ -38,12 +36,9 @@ class OutlierScorer:
         has_question = 1.0 if "?" in title else 0.0
         has_comparative = 1.0 if ("vs" in title.lower() or "versus" in title.lower()) else 0.0
         has_urgency = 1.0 if any(w in title.lower() for w in ["don't", "stop", "before", "never", "why", "secret", "fix"]) else 0.0
-        
+
         # Uppercase ratio
         caps_ratio = sum(1 for c in title if c.isupper()) / max(len(title), 1)
-
-        # Log subscribers
-        log_subs = np.log10(max(subscriber_count, 100))
 
         # 9 features
         features = [

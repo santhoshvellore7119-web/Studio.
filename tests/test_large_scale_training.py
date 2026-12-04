@@ -1,4 +1,3 @@
-import pytest
 from studio.database.session import SessionLocal, init_db
 from studio.training.dataset_generator import LargeScaleDatasetGenerator
 from studio.training.trainer_harness import IterativeTrainingHarness

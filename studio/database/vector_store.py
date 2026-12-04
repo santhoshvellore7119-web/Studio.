@@ -91,7 +91,7 @@ class LocalVectorStore:
             q = q.filter(VectorExemplar.category == category)
         if language:
             q = q.filter(VectorExemplar.language == language)
-            
+
         candidates = q.all()
         scored = []
         for cand in candidates:

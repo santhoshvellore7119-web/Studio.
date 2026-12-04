@@ -1,19 +1,17 @@
 import os
-import time
 import uuid
-from pathlib import Path
-from typing import Dict, Any, List, Tuple, Optional
-from pydantic import BaseModel, Field
+from typing import List, Tuple, Optional
+from pydantic import BaseModel
 
 from studio.config import settings
 from studio.edit_engine.transcriber import MultilingualTranscriber
 from studio.edit_engine.audio_processor import AudioEditProcessor
-from studio.edit_engine.retake_detector import RetakeDetector, RetakeDetectionResult
-from studio.edit_engine.narrative_condenser import NarrativeCondenser, CondensationReport
+from studio.edit_engine.retake_detector import RetakeDetector
+from studio.edit_engine.narrative_condenser import NarrativeCondenser
 from studio.edit_engine.video_renderer import PhysicalVideoRenderer
 from studio.edit_engine.fcpxml_exporter import DaVinciExporter
 from studio.edit_engine.subtitle_generator import SubtitleGenerator
-from studio.evaluation.benchmark_suite import ProductionEvaluator, MasterEvaluationReport
+from studio.evaluation.benchmark_suite import ProductionEvaluator
 
 
 class ProfessionalEditResult(BaseModel):
@@ -23,7 +21,7 @@ class ProfessionalEditResult(BaseModel):
     davinci_fcpxml_path: str
     cmx_edl_path: str
     subtitles_ass_path: str
-    
+
     # Timing & Condensation
     original_duration_formatted: str
     final_duration_formatted: str
@@ -46,6 +44,10 @@ class ProfessionalEditResult(BaseModel):
     true_peak_dbfs: float
     broadcast_badges: List[str]
     narrative_summary: str
+    is_simulated: bool = False
+    is_simulated_transcript: bool = False
+    is_simulated_media: bool = False
+    simulation_warning: Optional[str] = None
 
 
 class ProfessionalVideoEditor:
@@ -106,6 +108,7 @@ class ProfessionalVideoEditor:
         tx = self.transcriber.transcribe(raw_video_path, language=language)
         words = tx.get("words", [])
         raw_duration = tx.get("duration", 60.0)
+        is_sim_tx = bool(tx.get("is_simulated", False))
 
         # 2. Stage A: Silence & Filler Removal with Human Breathing Room Protection
         cut_analysis = self.audio_processor.analyze_cuts(
@@ -145,7 +148,7 @@ class ProfessionalVideoEditor:
 
         # 5. Stage D: Physical Video Rendering with Multi-Cam Punch-Ins & -14 LUFS Mastering
         master_mp4 = str(out_dir / f"{out_name}.mp4")
-        render_res = self.renderer.render_final_video(
+        self.renderer.render_final_video(
             input_media_path=raw_video_path,
             keep_intervals=final_keeps,
             output_mp4_path=master_mp4,
@@ -180,6 +183,14 @@ class ProfessionalVideoEditor:
         compression_pct = round((trimmed_sec / raw_duration) * 100, 1) if raw_duration > 0 else 0.0
         punchins = len(final_keeps) // 2 if enable_multicam_zoom else 0
 
+        is_sim_media = bool(eval_report.is_simulated_media)
+        is_sim = is_sim_tx or is_sim_media
+        sim_reasons = []
+        if is_sim_tx:
+            sim_reasons.append(tx.get("warning") or "Simulated/offline fallback transcript used.")
+        if is_sim_media:
+            sim_reasons.append("Synthetic test tone or offline demo source media detected.")
+
         return ProfessionalEditResult(
             edit_id=edit_id,
             original_video_path=raw_video_path,
@@ -203,7 +214,11 @@ class ProfessionalVideoEditor:
             integrated_lufs=eval_report.loudness.integrated_lufs,
             true_peak_dbfs=eval_report.loudness.true_peak_dbfs,
             broadcast_badges=eval_report.badges,
-            narrative_summary=condensed.narrative_summary
+            narrative_summary=condensed.narrative_summary,
+            is_simulated=is_sim,
+            is_simulated_transcript=is_sim_tx,
+            is_simulated_media=is_sim_media,
+            simulation_warning=" | ".join(sim_reasons) if sim_reasons else None,
         )
 
     def _intersect_intervals(

@@ -4,6 +4,7 @@ import subprocess
 from pathlib import Path
 from typing import Dict, Any, List, Tuple, Optional
 from studio.config import settings
+from studio.security import validate_keep_intervals
 
 
 class PhysicalVideoRenderer:
@@ -39,19 +40,33 @@ class PhysicalVideoRenderer:
                 "message": f"Input file not found: {input_media_path}"
             }
 
+        try:
+            keep_intervals = validate_keep_intervals(keep_intervals)
+        except ValueError as exc:
+            return {
+                "status": "error",
+                "message": str(exc),
+                "output_file": None,
+                "render_time_sec": 0.0,
+                "output_size_mb": 0.0,
+                "cuts_compiled": 0,
+                "log": str(exc),
+            }
+
         # Multi-cam punch-in zoom assembly or fast select filter
         if multicam_zoom and len(keep_intervals) > 1 and len(keep_intervals) <= 35:
             v_segments = []
             a_segments = []
             for i, (start, end) in enumerate(keep_intervals):
-                # Even cuts: wide angle 1.0x; Odd cuts: tight punch-in zoom 1.12x
+                # Even cuts: wide angle 1.0x; Odd cuts: tight punch-in zoom 1.12x (normalize SAR for concat)
                 if i % 2 == 1:
                     v_segments.append(
-                        f"[0:v]trim=start={start:.3f}:end={end:.3f},setpts=PTS-STARTPTS,crop=w=iw*0.89:h=ih*0.89,scale=1920:1080[v{i}];"
+                        f"[0:v]trim=start={start:.3f}:end={end:.3f},setpts=PTS-STARTPTS,"
+                        f"crop=w=trunc(iw*0.89/2)*2:h=trunc(ih*0.89/2)*2,scale=1920:1080,setsar=1[v{i}];"
                     )
                 else:
                     v_segments.append(
-                        f"[0:v]trim=start={start:.3f}:end={end:.3f},setpts=PTS-STARTPTS,scale=1920:1080[v{i}];"
+                        f"[0:v]trim=start={start:.3f}:end={end:.3f},setpts=PTS-STARTPTS,scale=1920:1080,setsar=1[v{i}];"
                     )
                 a_segments.append(
                     f"[0:a]atrim=start={start:.3f}:end={end:.3f},asetpts=PTS-STARTPTS[a{i}];"
@@ -109,9 +124,17 @@ class PhysicalVideoRenderer:
             render_log = res.stderr[-500:] if res.stderr else "Render completed successfully."
         except subprocess.CalledProcessError as e:
             render_log = e.stderr[-1000:] if e.stderr else str(e)
-            # If complex filter fails (e.g. on synthetic streams), perform direct fast cut copy
-            self._fallback_render(input_media_path, str(out_file))
-            success = out_file.exists()
+            # Do not mask invalid stream failures with broken tiny files
+            if out_file.exists() and out_file.stat().st_size < 4096:
+                try:
+                    out_file.unlink()
+                except OSError:
+                    pass
+            success = False
+
+        if success and (not out_file.exists() or out_file.stat().st_size < 4096):
+            success = False
+            render_log = (render_log + " | Output MP4 missing or too small (<4096 bytes).").strip(" |")
 
         elapsed_sec = round(time.time() - start_time, 2)
         file_size_mb = round(out_file.stat().st_size / (1024 * 1024), 2) if out_file.exists() else 0.0

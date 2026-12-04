@@ -1,4 +1,3 @@
-import os
 import json
 import time
 import urllib.request
@@ -229,7 +228,7 @@ class InternetVideoHarvester:
 
         per_query_lists: List[List[Dict[str, Any]]] = []
         with ThreadPoolExecutor(max_workers=min(4, workers)) as ex:
-            futs = [ex.submit(self._discover_ids_for_query, g, l, q) for g, l, q in target_queries]
+            futs = [ex.submit(self._discover_ids_for_query, genre, lang, query) for genre, lang, query in target_queries]
             for fut in as_completed(futs):
                 per_query_lists.append(fut.result())
 

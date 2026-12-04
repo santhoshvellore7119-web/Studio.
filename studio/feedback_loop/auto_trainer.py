@@ -1,9 +1,9 @@
-from typing import Dict, Any, List
+from typing import Dict, Any
 from sqlalchemy.orm import Session
 from studio.database.vector_store import LocalVectorStore
 from studio.idea_engine.outlier_scorer import OutlierScorer
 from studio.feedback_loop.dpo_curator import DPOCurator
-from studio.database.models import ScriptRevisionDiff, YouTubeTelemetry, ScriptDocument, VideoSnapshot
+from studio.database.models import ScriptRevisionDiff, ScriptDocument, VideoSnapshot
 
 
 class AutoTrainer:

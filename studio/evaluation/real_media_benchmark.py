@@ -1,14 +1,10 @@
-import os
-import sys
 import time
 import argparse
-from pathlib import Path
-from typing import Dict, Any, List, Optional
+from typing import Dict, Any, Optional
 from sqlalchemy.orm import Session
 
 from studio.config import settings
 from studio.database.session import init_db, SessionLocal
-from studio.database.models import CreatorProfile, DPOPreferencePair
 from studio.database.vector_store import LocalVectorStore
 from studio.idea_engine.outlier_scorer import OutlierScorer
 from studio.personalization.persona_engine import PersonaEngine
@@ -20,7 +16,7 @@ from studio.feedback_loop.rough_edit_feedback import RoughEditFeedbackEngine
 from studio.edit_engine.final_assembler import FinalOutletAssembler
 from studio.edit_engine.media_downloader import MediaDownloader
 from studio.edit_engine.video_renderer import PhysicalVideoRenderer
-from studio.evaluation.benchmark_suite import ProductionEvaluator, MasterEvaluationReport
+from studio.evaluation.benchmark_suite import ProductionEvaluator
 from studio.feedback_loop.dpo_curator import DPOCurator
 from studio.feedback_loop.auto_trainer import AutoTrainer
 
@@ -112,7 +108,6 @@ class MultiGenreProductionBenchmark:
         # 1. Ingest media (YouTube or curated sample)
         dl_res = self.downloader.download_media(cfg["sample_key"], output_name=f"bench_{genre_key}")
         raw_video = dl_res["video_path"]
-        raw_audio = dl_res["audio_path"]
 
         # 2. Retrieve template
         template = self.template_manager.get_template(cfg["template_id"])
@@ -140,7 +135,7 @@ class MultiGenreProductionBenchmark:
         )
 
         # 5. Assemble master timeline exports
-        outlet_pack = self.final_assembler.assemble_final_outlet(approved_manifest)
+        self.final_assembler.assemble_final_outlet(approved_manifest)
 
         # 6. Physical MP4 render with EBU R128 loudness mastering (-14 LUFS)
         out_mp4 = str(settings.exports_dir / f"master_bench_{genre_key}.mp4")
@@ -196,7 +191,7 @@ class MultiGenreProductionBenchmark:
             close_db = True
 
         try:
-            profile = self.persona_engine.get_or_create_profile(db, user_id)
+            self.persona_engine.get_or_create_profile(db, user_id)
             epoch_history = []
 
             for epoch in range(1, epochs + 1):
@@ -268,7 +263,7 @@ def main():
             print(f"[+] Evaluation Score: {res['evaluation']['overall_score']}/100 (Grade: {res['evaluation']['grade']})")
             print(f"[+] YouTube Loudness: {res['evaluation']['loudness']['integrated_lufs']} LUFS ({res['evaluation']['loudness']['status']})")
         else:
-            print(f"[*] Starting multi-genre training across all 7 formats...")
+            print("[*] Starting multi-genre training across all 7 formats...")
             res = bench.run_multi_epoch_training_cycle(args.user, epochs=args.epochs, db=db)
             print("\n📈 Benchmark Epoch Summary:")
             for ep in res["epoch_history"]:

@@ -4,7 +4,6 @@ import datetime
 from typing import Dict, Any, List, Optional
 from pydantic import BaseModel, Field
 
-from studio.config import settings
 from studio.idea_engine.ingestion.youtube_client import YouTubeDataClient
 
 
@@ -130,8 +129,6 @@ class ChannelStudioAnalyzer:
         ratios = [v.get("views_per_sub_ratio", 0.1) for v in videos]
         avg_ratio = sum(ratios) / len(ratios) if ratios else 0.1
         max_ratio = max(ratios) if ratios else 0.1
-        outlier_multiplier = round(max_ratio / avg_ratio, 1) if avg_ratio > 0 else 1.0
-
         if avg_ratio >= 0.20:
             ratio_status = "OPTIMAL"
             ratio_rec = f"Exceptional audience conversion ({round(avg_ratio*100, 1)}% views/subscriber ratio)."

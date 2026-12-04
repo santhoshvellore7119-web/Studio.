@@ -1,6 +1,5 @@
 import os
 import pytest
-from pathlib import Path
 from fastapi.testclient import TestClient
 
 from studio.config import settings
@@ -8,7 +7,6 @@ from studio.api.app import app
 from studio.edit_engine.media_downloader import MediaDownloader
 from studio.edit_engine.video_renderer import PhysicalVideoRenderer
 from studio.evaluation.benchmark_suite import ProductionEvaluator, LoudnessMetrics, MasterEvaluationReport
-from studio.database.session import init_db, SessionLocal
 
 
 @pytest.fixture(scope="module")
@@ -31,7 +29,7 @@ def test_physical_video_renderer(sample_media):
     """Verify physical video renderer compiles keep intervals into playable master MP4."""
     renderer = PhysicalVideoRenderer()
     out_file = str(settings.exports_dir / "pytest_rendered_master.mp4")
-    
+
     keep_intervals = [(0.0, 3.5), (5.0, 8.5)]
     res = renderer.render_final_video(
         input_media_path=sample_media["video_path"],

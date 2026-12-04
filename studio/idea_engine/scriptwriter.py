@@ -1,7 +1,6 @@
 import re
-import json
 import httpx
-from typing import List, Dict, Any, Optional
+from typing import Dict, Any, Optional
 from studio.config import settings
 from studio.database.vector_store import LocalVectorStore
 from studio.personalization.persona_engine import PersonaEngine
@@ -27,7 +26,7 @@ class RetentionScriptwriter:
         user_id: str = "default_creator"
     ) -> Dict[str, Any]:
         """Generate full retention-engineered script personalized 'to a T' for the specified creator."""
-        
+
         # 1. Fetch winning exemplars from vector store if DB session provided
         exemplars = []
         personalized_context = ""
@@ -45,11 +44,11 @@ class RetentionScriptwriter:
         # 2. Build retention prompt
         exemplar_context = ""
         if exemplars:
-            exemplar_context = f"\nStudy these proven high-retention hooks as style examples:\n" + "\n".join(f"- {e}" for e in exemplars)
+            exemplar_context = "\nStudy these proven high-retention hooks as style examples:\n" + "\n".join(f"- {e}" for e in exemplars)
 
         is_shorts = "short" in video_type.lower()
         is_ultra_long = any(k in video_type.lower() for k in ["ultra", "masterclass", "deep-dive", "30", "60", "120"])
-        
+
         if is_shorts:
             duration_desc = "60-second viral Short"
         elif is_ultra_long:
@@ -77,7 +76,7 @@ class RetentionScriptwriter:
         )
 
         raw_script, is_simulated, engine_name = self._query_llm(prompt, language, title, is_shorts)
-        
+
         # 3. Parse components
         parsed = self._parse_script_components(
             raw_script, title, language, is_shorts, is_ultra_long=is_ultra_long,
@@ -219,7 +218,7 @@ class RetentionScriptwriter:
         # Visual cues
         broll_pattern = r"\[B-ROLL:\s*([^\]]+)\]"
         broll_matches = re.findall(broll_pattern, raw_text, re.IGNORECASE)
-        
+
         # SFX cues
         sfx_pattern = r"\[SFX:\s*([^\]]+)\]"
         sfx_matches = re.findall(sfx_pattern, raw_text, re.IGNORECASE)
@@ -233,12 +232,12 @@ class RetentionScriptwriter:
                 cleaned = re.sub(r"^\d+\.\s*", "", line).strip()
                 if cleaned:
                     hook_alts.append(cleaned)
-        
+
         if not hook_alts:
             hook_alts = [
                 f"Curiosity Hook: You won't believe what happens when you test {title}.",
                 f"Contrarian Hook: Why everything you know about {title} is wrong.",
-                f"Urgency Hook: Watch this before starting your next video."
+                "Urgency Hook: Watch this before starting your next video."
             ]
 
         # Extract primary spoken hook (first ~200 characters of dialogue)

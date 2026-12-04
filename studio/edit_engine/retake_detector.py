@@ -1,6 +1,6 @@
 import re
 from typing import List, Dict, Any, Tuple, Optional
-from pydantic import BaseModel, Field
+from pydantic import BaseModel
 from studio.edit_engine.multilingual_nlp import (
     MULTILINGUAL_ABORT_PHRASES,
     char_ngram_cosine,

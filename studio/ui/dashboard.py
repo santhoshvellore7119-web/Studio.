@@ -6,7 +6,7 @@ import streamlit as st
 from pathlib import Path
 from studio.config import settings
 from studio.database.session import init_db, SessionLocal
-from studio.database.models import Channel, VideoSnapshot, ScriptDocument, DPOPreferencePair, CreatorProfile
+from studio.database.models import VideoSnapshot, DPOPreferencePair
 from studio.database.vector_store import LocalVectorStore
 from studio.personalization.persona_engine import PersonaEngine
 from studio.personalization.style_transfer import StyleTransferInjector
@@ -21,7 +21,7 @@ from studio.edit_engine.subtitle_generator import SubtitleGenerator
 from studio.edit_engine.shorts_clipper import ShortsClipper
 from studio.edit_engine.broll_matcher import BRollMatcher
 from studio.edit_engine.fcpxml_exporter import DaVinciExporter
-from studio.edit_engine.templates import TemplateManager, BUILTIN_TEMPLATES
+from studio.edit_engine.templates import TemplateManager
 from studio.edit_engine.rough_cutter import RoughCutter
 from studio.feedback_loop.rough_edit_feedback import RoughEditFeedbackEngine
 from studio.edit_engine.final_assembler import FinalOutletAssembler
@@ -252,7 +252,7 @@ if active_tab == "🧬 Creator Style DNA & Personalization":
         st.divider()
         st.subheader("4. Clone Voice 'To a T' from Past Videos")
         st.caption("Paste 1-3 of your past video scripts or spoken transcripts. The system will reverse-engineer your sentence structures, slang, and speaking rate.")
-        
+
         sample_paste = st.text_area(
             "Paste Past Video Scripts / Transcripts (Separated by '---')",
             value=(
@@ -296,12 +296,12 @@ elif active_tab == "💡 Idea Engine & Outlier ML":
         st.subheader("1. Ingest Competitor Telemetry")
         channel_input = st.text_input("Channel ID or Handle", value="@TamilTechOfficial")
         max_videos = st.slider("Videos to Analyze", min_value=5, max_value=50, value=15)
-        
+
         if st.button("📡 Ingest & Analyze Channel", type="primary"):
             with st.spinner("Ingesting metrics and computing velocity ratios..."):
                 client = YouTubeDataClient()
                 data = client.fetch_channel_videos(channel_input, max_videos)
-                
+
                 db = SessionLocal()
                 try:
                     for v in data["videos"]:
@@ -336,7 +336,7 @@ elif active_tab == "💡 Idea Engine & Outlier ML":
         st.caption("Predicts Alpha Score (Views ÷ Subscribers ratio). Scores > 1.5x indicate viral breakout opportunity.")
         test_title = st.text_area("Test Candidate Title", value="₹15,000-க்கு Best Editing PC Build பண்ணலாமா? 2026 Reality Test!")
         target_subs = st.number_input("Channel Subscribers", value=50000, step=5000)
-        
+
         if st.button("⚡ Compute Alpha Score"):
             score = outlier_scorer.score_idea(test_title, target_subs)
             delta_color = "normal" if score >= 1.0 else "inverse"
@@ -404,7 +404,7 @@ elif active_tab == "💡 Idea Engine & Outlier ML":
                 st.markdown(f"**🎯 Angle:** `{idea['angle']}` | **💰 Target RPM:** `{idea.get('target_rpm', '$14 - $30 RPM')}`")
                 st.markdown(f"**⚡ Hook Premise (0–15s):** {idea['hook_premise']}")
                 st.markdown(f"**📹 Recommended Format & Visuals:** {idea['format']}")
-                
+
                 draft_col1, draft_col2 = st.columns([1, 3])
                 with draft_col1:
                     if st.button(f"✍️ Draft Script for #{idx}", key=f"draft_{idx}"):
@@ -520,7 +520,8 @@ elif active_tab == "✂️ Smart Video Editor":
         if raw_source_mode == "Upload Video File (.mp4, .mov, .mkv)":
             uploaded_raw_file = st.file_uploader("Upload Raw Recording", type=["mp4", "mov", "mkv", "avi"])
             if uploaded_raw_file:
-                save_raw_path = settings.raw_videos_dir / uploaded_raw_file.name
+                safe_upload_name = Path(uploaded_raw_file.name).name
+                save_raw_path = settings.raw_videos_dir / safe_upload_name
                 with open(save_raw_path, "wb") as f:
                     f.write(uploaded_raw_file.read())
                 target_raw_path = str(save_raw_path)
@@ -593,6 +594,17 @@ elif active_tab == "✂️ Smart Video Editor":
 
     if "pro_edit_result" in st.session_state and st.session_state["pro_edit_result"]:
         pr = st.session_state["pro_edit_result"]
+        pro_badges = pr.get("broadcast_badges", [])
+        if (
+            pr.get("is_simulated")
+            or pr.get("is_simulated_media")
+            or pr.get("is_simulated_transcript")
+            or "SYNTHETIC_TEST_TONE" in pro_badges
+            or "OFFLINE_SIMULATED_BENCHMARK" in pro_badges
+        ):
+            st.warning(
+                f"⚠️ **Notice: Demo / Simulated Data Active** — {pr.get('simulation_warning') or 'Synthetic test pattern or offline fallback transcript detected.'}"
+            )
 
         st.markdown("### 📊 Raw vs. Master Transformation")
         mcol1, mcol2, mcol3, mcol4, mcol5 = st.columns(5)
@@ -716,7 +728,7 @@ elif active_tab == "✂️ Smart Video Editor":
         st.markdown("**Part 1: Visual Style & Pacing**")
         default_h_title = st.session_state.get("h_title_val", st.session_state.get("selected_idea_title", f"Why 90% of {prof_data['custom_niche']} is Obsolete in 2026"))
         h_title = st.text_input("YouTube Video Title", value=default_h_title)
-        
+
         style_options = [
             "🚀 Vox Dynamic Explainer (Kinetic motion graphics, sound effects on cuts)",
             "🔥 MrBeast High-Energy (Ultra-fast pacing, zooms, visual popups)",
@@ -733,17 +745,17 @@ elif active_tab == "✂️ Smart Video Editor":
                 break
 
         h_style = st.selectbox("Editor Visual & Pacing Style", style_options, index=style_idx)
-        
+
         dur_modes = ["Set Target Minutes", "Full Polish (Keep All, Only Cut Retakes/Dead Air)"]
         default_dur_mode = st.session_state.get("h_dur_mode", "Set Target Minutes")
         h_dur_mode = st.radio("Target Video Duration Limit", dur_modes, index=dur_modes.index(default_dur_mode) if default_dur_mode in dur_modes else 0, horizontal=True, key="h_dur_mode")
-        
+
         if h_dur_mode == "Set Target Minutes":
             default_mins = float(st.session_state.get("h_target_mins", 8.5))
             h_target_mins = st.number_input("Target Duration Budget (Minutes)", min_value=0.5, max_value=180.0, value=default_mins, step=0.5, key="h_target_mins")
         else:
             h_target_mins = None
-        
+
         opt_h1, opt_h2 = st.columns(2)
         with opt_h1:
             h_purge_retakes = st.checkbox("Purge Retakes & Stumbles", value=True, key="h_purge")
@@ -871,8 +883,16 @@ elif active_tab == "✂️ Smart Video Editor":
         hr = st.session_state["human_edit_result"]
 
         badges = hr.get("broadcast_badges", [])
-        if "SYNTHETIC_TEST_TONE" in badges or "OFFLINE_SIMULATED_BENCHMARK" in badges:
-            st.warning("⚠️ **Notice: Test Pattern / Synthetic Media Mode Active** — 440Hz sine tone and color bars detected. Video cutting, audio crossfading, FCPXML export, and -14 LUFS loudness mastering verified.")
+        if (
+            hr.get("is_simulated")
+            or hr.get("is_simulated_media")
+            or hr.get("is_simulated_transcript")
+            or "SYNTHETIC_TEST_TONE" in badges
+            or "OFFLINE_SIMULATED_BENCHMARK" in badges
+        ):
+            st.warning(
+                f"⚠️ **Notice: Demo / Simulated Data Active** — {hr.get('simulation_warning') or 'Synthetic test signal or fallback transcript detected.'}"
+            )
 
         st.markdown("### 📊 Production Transformation Summary")
         hm1, hm2, hm3, hm4, hm5 = st.columns(5)
@@ -908,7 +928,7 @@ elif active_tab == "✂️ Smart Video Editor":
 
         st.markdown("#### 📝 Complete YouTube Upload Pack")
         st.caption("Copy and paste directly into YouTube Studio when uploading your video:")
-        
+
         yt_pack = hr["youtube_upload_pack"]
         st.text_input("Optimized YouTube Video Title", value=yt_pack["title"])
         st.text_area("Video Description with Timestamped Chapters", value=yt_pack["description"], height=160)
@@ -949,7 +969,7 @@ elif active_tab == "✂️ Smart Video Editor":
         selected_template_name = st.selectbox("Select Video Edit Template", list(template_options.keys()))
         selected_template_id = template_options[selected_template_name]
         template_obj = template_manager.get_template(selected_template_id)
-        
+
         st.info(f"**Template Description:** {template_obj.description}")
         st.markdown(
             f"- **Target Cut Silence:** `{template_obj.silence_threshold_sec}s`  \n"
@@ -961,7 +981,7 @@ elif active_tab == "✂️ Smart Video Editor":
         default_media = st.session_state.get("active_downloaded_media", {}).get("video_path", "sample_input.mp4")
         media_input = st.text_input("Raw Media or Rough Cut File (MP4/WAV/MOV)", value=default_media)
         media_lang = st.text_input("Spoken Language Code (en / ta / hi / any)", value=prof_data["primary_language"])
-        
+
         build_rough_btn = st.button("🔨 Build Template Rough Assembly", type="primary")
 
     if build_rough_btn:
@@ -1076,7 +1096,7 @@ elif active_tab == "✂️ Smart Video Editor":
 
     if "final_outlet_result" in st.session_state and st.session_state["final_outlet_result"]:
         out = st.session_state["final_outlet_result"]
-        
+
         st.markdown(f"**Export Directory:** `{out['export_directory']}`")
 
         dcol1, dcol2, dcol3 = st.columns(3)

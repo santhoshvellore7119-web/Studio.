@@ -48,7 +48,7 @@ class TelemetrySyncEngine:
         ret_60 = retention_curve[min(60, len(retention_curve) - 1)]
 
         hook_grade = "A+" if ret_15 >= 75.0 else ("B" if ret_15 >= 60.0 else "C (Needs Hook Redesign)")
-        
+
         return {
             "retention_at_15s": ret_15,
             "retention_at_30s": ret_30,

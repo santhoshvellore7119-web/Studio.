@@ -3,7 +3,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from studio.api.app import app
-from studio.idea_engine.algorithm_analyzer import YouTubeAlgorithmAnalyzer, AlgorithmTopicSuggestion, MonetizationProfile
+from studio.idea_engine.algorithm_analyzer import YouTubeAlgorithmAnalyzer, AlgorithmTopicSuggestion
 from studio.idea_engine.channel_studio_analyzer import ChannelStudioAnalyzer, ChannelAuditReport
 
 

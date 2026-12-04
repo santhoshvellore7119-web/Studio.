@@ -1,6 +1,5 @@
-import pytest
 from studio.database.session import SessionLocal, init_db
-from studio.edit_engine.templates import TemplateManager, TECH_REVIEW_TEMPLATE, VIRAL_SHORTS_TEMPLATE
+from studio.edit_engine.templates import TemplateManager, TECH_REVIEW_TEMPLATE
 from studio.edit_engine.rough_cutter import RoughCutter
 from studio.feedback_loop.rough_edit_feedback import RoughEditFeedbackEngine
 from studio.edit_engine.final_assembler import FinalOutletAssembler
@@ -41,7 +40,7 @@ def test_rough_edit_feedback_application():
     engine = RoughEditFeedbackEngine()
 
     rc = cutter.create_rough_cut("sample.mp4", TECH_REVIEW_TEMPLATE, user_id="test_feedback_user")
-    
+
     # User decides to loosen cuts slightly (+0.04s) and approve B-rolls
     feedback = {
         "pacing_delta_sec": 0.04,
@@ -63,7 +62,7 @@ def test_final_outlet_assembly(tmp_path):
 
     rc = cutter.create_rough_cut("sample.mp4", TECH_REVIEW_TEMPLATE)
     approved = engine.apply_user_feedback(rc, {"pacing_delta_sec": 0.0})
-    
+
     outlet = assembler.assemble_final_outlet(approved, output_dir=tmp_path)
     assert outlet["status"] == "final_outlet_ready"
     assert "davinci_fcpxml" in outlet["files"]

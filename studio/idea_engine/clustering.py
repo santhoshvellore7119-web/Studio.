@@ -1,7 +1,5 @@
-import math
 from typing import List, Dict, Any
 from collections import defaultdict
-import numpy as np
 
 
 class TopicClusteringEngine:
@@ -42,7 +40,6 @@ class TopicClusteringEngine:
         for cluster_name, vids in grouped.items():
             video_count = len(vids)
             total_views = sum(v.get("views", 0) for v in vids)
-            avg_views = total_views / video_count if video_count > 0 else 0
             avg_ratio = sum(v.get("views_per_sub_ratio", 1.0) for v in vids) / video_count if video_count > 0 else 1.0
 
             # Topic Saturation Index (TSI): Higher means saturated, Lower (<0.5) means high-opportunity gap

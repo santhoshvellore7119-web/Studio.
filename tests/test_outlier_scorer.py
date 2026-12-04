@@ -1,4 +1,3 @@
-import pytest
 import numpy as np
 from studio.idea_engine.outlier_scorer import OutlierScorer
 

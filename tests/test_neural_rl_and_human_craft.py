@@ -1,7 +1,5 @@
 import os
-import json
 import numpy as np
-import pytest
 from fastapi.testclient import TestClient
 
 from studio.api.app import app
@@ -9,7 +7,6 @@ from studio.edit_engine.multilingual_nlp import (
     char_ngram_cosine,
     clean_word_token,
     is_filler_token,
-    score_segment_information_density,
     extract_callout_candidates,
     extract_smart_chapters,
 )
@@ -19,7 +16,7 @@ from studio.edit_engine.media_downloader import MediaDownloader
 from studio.edit_engine.human_craft_renderer import render_callout_card_png, render_intro_banner_png
 from studio.models.neural_outlier_net import NeuralOutlierTrainer
 from studio.models.neural_retention_net import NeuralRetentionTrainer
-from studio.models.rl_editor_agent import VideoEditingEnv, PPOEditorTrainer
+from studio.models.rl_editor_agent import PPOEditorTrainer
 from studio.integrations.youtube_studio_sync import YouTubeStudioSyncManager
 from studio.database.session import SessionLocal, init_db
 

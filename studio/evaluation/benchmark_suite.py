@@ -79,11 +79,22 @@ class ProductionEvaluator:
         lra_match = re.search(r"Loudness range:\s*\n\s*LRA:\s*([-\d\.]+)\s*LU", stderr)
         tp_match = re.search(r"True peak:\s*\n\s*Peak:\s*([-\d\.]+)\s*dBFS", stderr)
 
-        # Fallback inline regex if summary block format differs
-        integrated_lufs = float(i_match.group(1)) if i_match else -14.0
+        file_size = os.path.getsize(media_path) if os.path.exists(media_path) else 0
+        if file_size < 1024 or i_match is None:
+            return LoudnessMetrics(
+                integrated_lufs=-70.0,
+                loudness_range_lu=0.0,
+                true_peak_dbfs=0.0,
+                threshold_lufs=-70.0,
+                youtube_compliant=False,
+                status="NON_COMPLIANT",
+                true_peak_status="UNKNOWN",
+            )
+
+        integrated_lufs = float(i_match.group(1))
         threshold_lufs = float(thresh_match.group(1)) if thresh_match else -24.0
-        lra_lu = float(lra_match.group(1)) if lra_match else 7.0
-        true_peak_dbfs = float(tp_match.group(1)) if tp_match else -1.5
+        lra_lu = float(lra_match.group(1)) if lra_match else 0.0
+        true_peak_dbfs = float(tp_match.group(1)) if tp_match else 0.0
 
         # Evaluate against YouTube criteria (-14 LUFS target, +/- 1.0 tolerance, TP <= -1.0)
         target_diff = abs(integrated_lufs - (-14.0))
@@ -156,6 +167,13 @@ class ProductionEvaluator:
         container_match = re.search(r"Input #0,\s*([a-zA-Z0-9_,]+),", stderr)
         container = container_match.group(1) if container_match else "mp4"
 
+        file_size = os.path.getsize(media_path) if os.path.exists(media_path) else 0
+        is_valid = (
+            file_size >= 4096
+            and duration_sec >= 0.25
+            and bool(video_codec or audio_codec)
+        )
+
         return StreamMetrics(
             duration_sec=duration_sec,
             bitrate_kbs=bitrate_kbs,
@@ -166,7 +184,7 @@ class ProductionEvaluator:
             audio_codec=audio_codec,
             audio_sample_rate_hz=audio_sr,
             audio_channels=audio_ch,
-            valid=(duration_sec > 0)
+            valid=is_valid,
         )
 
     def evaluate_cut_efficiency(
@@ -179,12 +197,20 @@ class ProductionEvaluator:
         orig_stream = self.inspect_stream(original_path)
         rend_stream = self.inspect_stream(rendered_path)
 
-        expected_duration = round(sum(end - start for start, end in keep_intervals), 2)
+        intervals_valid = bool(keep_intervals) and all(
+            isinstance(iv, (list, tuple)) and len(iv) == 2 and iv[0] >= 0 and iv[1] > iv[0]
+            for iv in keep_intervals
+        )
+        expected_duration = (
+            round(sum(end - start for start, end in keep_intervals), 2)
+            if intervals_valid
+            else 0.0
+        )
         actual_rendered_duration = rend_stream.duration_sec
         duration_delta = round(abs(actual_rendered_duration - expected_duration), 2)
-        
+
         # In frame-accurate FFmpeg cuts, delta should normally be within 0.5s container muxing margin
-        cut_accurate = duration_delta <= 0.60
+        cut_accurate = intervals_valid and rend_stream.valid and duration_delta <= 0.60
 
         saved_seconds = round(max(0.0, orig_stream.duration_sec - actual_rendered_duration), 2)
         compression_ratio = round((saved_seconds / orig_stream.duration_sec) * 100, 1) if orig_stream.duration_sec > 0 else 0.0
@@ -214,6 +240,33 @@ class ProductionEvaluator:
         score = 100
         notes = []
         badges = []
+
+        intervals_valid = bool(keep_intervals) and all(
+            isinstance(iv, (list, tuple)) and len(iv) == 2 and iv[0] >= 0 and iv[1] > iv[0]
+            for iv in keep_intervals
+        )
+        rendered_size = os.path.getsize(rendered_path) if os.path.exists(rendered_path) else 0
+        media_broken = (
+            rendered_size < 4096
+            or not stream.valid
+            or stream.duration_sec < 0.25
+            or (not stream.video_codec)
+            or (not stream.audio_codec)
+            or loudness.true_peak_status == "UNKNOWN"
+        )
+
+        if not intervals_valid:
+            badges.append("INVALID_CUT_INTERVALS")
+            notes.append("Critical failure: keep_intervals contains empty, negative, or reversed timestamps (end <= start).")
+            score -= 60
+
+        if media_broken:
+            badges.append("INVALID_OR_CORRUPT_MEDIA")
+            notes.append(
+                f"Critical failure: rendered media is corrupt, truncated ({rendered_size} bytes), "
+                f"or missing valid video/audio streams (duration={stream.duration_sec}s, v={stream.video_codec}, a={stream.audio_codec})."
+            )
+            score = min(score, 15)
 
         # Loudness assessment
         if loudness.youtube_compliant:
@@ -288,6 +341,9 @@ class ProductionEvaluator:
             score -= 15
             notes.append(f"Cut duration delta ({efficiency['duration_delta_sec']}s) exceeds expected frame tolerances.")
 
+        if media_broken or not intervals_valid:
+            score = min(score, 15)
+
         score = max(0, min(100, score))
         if score >= 90:
             grade = "A+"
@@ -300,7 +356,12 @@ class ProductionEvaluator:
         else:
             grade = "F"
 
-        youtube_ready = score >= 75 and loudness.youtube_compliant
+        youtube_ready = (
+            score >= 75
+            and loudness.youtube_compliant
+            and not media_broken
+            and intervals_valid
+        )
 
         return MasterEvaluationReport(
             overall_score=score,

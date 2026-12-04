@@ -1,9 +1,7 @@
 import os
 import re
-import time
 import uuid
 import subprocess
-from pathlib import Path
 from typing import List, Dict, Any, Tuple, Optional
 from pydantic import BaseModel, Field
 
@@ -22,7 +20,6 @@ from studio.edit_engine.multilingual_nlp import (
     extract_smart_chapters,
     is_filler_token,
     score_segment_information_density,
-    segment_words_into_sentences,
 )
 from studio.evaluation.benchmark_suite import ProductionEvaluator
 
@@ -47,17 +44,17 @@ class VideoOutlinePlan(BaseModel):
     enable_multicam_zoom: bool = True
     target_duration_mins: Optional[float] = None
     user_prompt_instruction: Optional[str] = None
-    
+
     # Intro Packaging
     enable_intro_hook: bool = True
     intro_headline: str = "2026 REALITY TEST"
     intro_subtitle: str = "Brutally Honest Breakdown"
     intro_accent_color: str = "#00F5FF"
     intro_sfx: str = "whoosh"
-    
+
     # Dynamic Visual Overlays & Callouts
     visual_effects: List[VisualEffectItem] = []
-    
+
     # Outro Packaging & CTA
     enable_outro_cta: bool = True
     outro_headline: str = "SUBSCRIBE FOR PART 2"
@@ -122,9 +119,12 @@ class CreativeBriefParser:
 
         intro_sfx = "whoosh"
         sub_intro = pl[:150]
-        if "ding" in sub_intro or "chime" in sub_intro: intro_sfx = "ding"
-        elif "pop" in sub_intro: intro_sfx = "pop"
-        elif "none" in sub_intro or "no sfx" in sub_intro or "no sound" in sub_intro: intro_sfx = "none"
+        if "ding" in sub_intro or "chime" in sub_intro:
+            intro_sfx = "ding"
+        elif "pop" in sub_intro:
+            intro_sfx = "pop"
+        elif "none" in sub_intro or "no sfx" in sub_intro or "no sound" in sub_intro:
+            intro_sfx = "none"
 
         sub_m = re.search(r'subtitle[^\'\"“”]*[\'\"“”]([^\'\"“”]+)[\'\"“”]', p, re.I)
         intro_sub = sub_m.group(1).strip() if sub_m else f"Brutally Honest {default_niche} Breakdown"
@@ -155,10 +155,14 @@ class CreativeBriefParser:
                     pos = "center"
 
                 sfx = "pop"
-                if "whoosh" in cl.lower(): sfx = "whoosh"
-                elif "ding" in cl.lower() or "chime" in cl.lower(): sfx = "ding"
-                elif "snap" in cl.lower(): sfx = "snap"
-                elif "none" in cl.lower() or "no sound" in cl.lower() or "no sfx" in cl.lower(): sfx = "none"
+                if "whoosh" in cl.lower():
+                    sfx = "whoosh"
+                elif "ding" in cl.lower() or "chime" in cl.lower():
+                    sfx = "ding"
+                elif "snap" in cl.lower():
+                    sfx = "snap"
+                elif "none" in cl.lower() or "no sound" in cl.lower() or "no sfx" in cl.lower():
+                    sfx = "none"
 
                 overlays.append(VisualEffectItem(
                     trigger_keyword_or_topic=kw,
@@ -185,9 +189,12 @@ class CreativeBriefParser:
 
         outro_sfx = "ding"
         sub_outro = pl[-150:]
-        if "whoosh" in sub_outro: outro_sfx = "whoosh"
-        elif "pop" in sub_outro: outro_sfx = "pop"
-        elif "none" in sub_outro: outro_sfx = "none"
+        if "whoosh" in sub_outro:
+            outro_sfx = "whoosh"
+        elif "pop" in sub_outro:
+            outro_sfx = "pop"
+        elif "none" in sub_outro:
+            outro_sfx = "none"
 
         return VideoOutlinePlan(
             video_title=video_title,
@@ -230,7 +237,10 @@ class HumanEditMasterResult(BaseModel):
     detected_language: str = "en"
     rl_policy_applied: bool = False
     teaser_hook_prepended: bool = False
+    is_simulated: bool = False
     is_simulated_transcript: bool = False
+    is_simulated_media: bool = False
+    simulation_warning: Optional[str] = None
     rl_action_summary: Dict[str, int] = {}
 
 
@@ -265,7 +275,7 @@ class HumanVideoEditor:
         except Exception:
             self.retention_net = None
             self.rl_agent = None
-        
+
         # Ensure SFX library exists
         self.sfx_dir = settings.data_dir / "sfx"
         self.sfx_dir.mkdir(parents=True, exist_ok=True)
@@ -561,6 +571,13 @@ class HumanVideoEditor:
 
         # 10. Quality Evaluation
         eval_report = self.evaluator.evaluate_full_master(raw_video_path, master_mp4, eval_keeps)
+        is_sim_media = bool(eval_report.is_simulated_media)
+        is_sim = is_sim_tx or is_sim_media
+        sim_reasons = []
+        if is_sim_tx:
+            sim_reasons.append(tx.get("warning") or "Simulated/offline fallback transcript used.")
+        if is_sim_media:
+            sim_reasons.append("Synthetic test tone or offline demo source media detected.")
 
         return HumanEditMasterResult(
             edit_id=edit_id,
@@ -583,7 +600,10 @@ class HumanVideoEditor:
             detected_language=detected_lang,
             rl_policy_applied=rl_applied,
             teaser_hook_prepended=bool(craft_res.get("teaser_hook_prepended", False)),
+            is_simulated=is_sim,
             is_simulated_transcript=is_sim_tx,
+            is_simulated_media=is_sim_media,
+            simulation_warning=" | ".join(sim_reasons) if sim_reasons else None,
             rl_action_summary=rl_action_summary
         )
 
@@ -645,7 +665,7 @@ class HumanVideoEditor:
                 inputs.extend(["-i", fx.image_path])
                 scaled_tag = f"scaled_img_{i}"
                 next_v = f"v_ov_{i}"
-                
+
                 # Scale image to 480x270 PiP with shadow
                 overlay_chain += f"[{input_idx}:v]scale=480:270:force_original_aspect_ratio=decrease,pad=480:270:(ow-iw)/2:(oh-ih)/2:color=black@0.0[{scaled_tag}];"
                 overlay_chain += f"[{curr_v}][{scaled_tag}]overlay=x=W-w-60:y=60:enable='between(t,{t_start:.2f},{t_end:.2f})'[{next_v}];"

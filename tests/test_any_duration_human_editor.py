@@ -1,12 +1,8 @@
 import os
-import pytest
-from pathlib import Path
 
 from studio.edit_engine.audio_processor import AudioEditProcessor
 from studio.edit_engine.narrative_condenser import NarrativeCondenser
-from studio.edit_engine.retake_detector import RetakeDetector
 from studio.edit_engine.human_editor_engine import HumanVideoEditor, VideoOutlinePlan, VisualEffectItem, HumanEditMasterResult
-from studio.edit_engine.professional_editor import ProfessionalVideoEditor
 from studio.edit_engine.media_downloader import MediaDownloader
 
 
@@ -25,7 +21,7 @@ def test_condenser_arbitrary_large_durations():
     # Generate 45 thought-blocks of 20 seconds each
     intervals_15m = [(float(i * 20), float((i + 1) * 20)) for i in range(45)]
     words_15m = [
-        {"word": "Hook" if i == 0 else ("benchmark result" if i % 4 == 0 else "explanation"), 
+        {"word": "Hook" if i == 0 else ("benchmark result" if i % 4 == 0 else "explanation"),
          "start": float(i * 20 + 1), "end": float(i * 20 + 18)}
         for i in range(45)
     ]

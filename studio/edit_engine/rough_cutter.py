@@ -1,6 +1,6 @@
 import uuid
 from typing import Dict, Any, List, Optional
-from studio.edit_engine.templates import VideoEditTemplate, TECH_REVIEW_TEMPLATE
+from studio.edit_engine.templates import VideoEditTemplate
 from studio.edit_engine.transcriber import MultilingualTranscriber
 from studio.edit_engine.audio_processor import AudioEditProcessor
 from studio.edit_engine.subtitle_generator import SubtitleGenerator
@@ -63,7 +63,7 @@ class RoughCutter:
                     # Place a B-roll cue in the middle of this segment
                     broll_start = round(start + (seg_dur * 0.3), 2)
                     broll_dur = min(5.0, round(seg_dur * 0.4, 2))
-                    
+
                     # Extract nearby words for query context
                     nearby_words = [w["word"] for w in words if abs(w["start"] - broll_start) <= 2.5]
                     query = " ".join(nearby_words[:4]) or "technology workspace"
@@ -106,7 +106,9 @@ class RoughCutter:
             "proposed_brolls": proposed_brolls,
             "subtitles_markup": sub_markup,
             "chapters": chapters,
-            "review_status": "awaiting_user_feedback"
+            "review_status": "awaiting_user_feedback",
+            "is_simulated": bool(tx.get("is_simulated", False)),
+            "warning": tx.get("warning"),
         }
 
     def _detect_chapters(self, words: List[Dict[str, Any]], total_duration: float) -> List[Dict[str, Any]]:

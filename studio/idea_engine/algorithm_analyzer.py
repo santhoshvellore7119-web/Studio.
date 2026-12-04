@@ -1,6 +1,5 @@
 import re
-import math
-from typing import List, Dict, Any, Optional
+from typing import List, Dict
 from pydantic import BaseModel, Field
 
 
@@ -124,7 +123,7 @@ class YouTubeAlgorithmAnalyzer:
     def get_genre_profile(self, genre_or_niche: str) -> MonetizationProfile:
         """Resolve closest genre profile or dynamically synthesize a monetization profile for any custom niche."""
         clean = (genre_or_niche or "Tech & AI").lower().strip()
-        
+
         # Exact/partial match to established benchmark presets
         for key, prof in self.GENRE_BENCHMARKS.items():
             if key in clean or any(term in clean for term in key.split("_")):

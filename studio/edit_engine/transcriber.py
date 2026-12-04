@@ -1,8 +1,7 @@
 import os
 import subprocess
 import numpy as np
-from typing import List, Dict, Any, Optional
-from pathlib import Path
+from typing import Dict, Any, Optional
 from studio.config import settings
 
 
@@ -123,7 +122,7 @@ class MultilingualTranscriber:
     def _generate_simulated_transcript(self, audio_path: str, language: Optional[str]) -> Dict[str, Any]:
         """Generate realistic word tokens with realistic pauses and filler words."""
         lang = language or "en"
-        
+
         if lang == "ta":
             sample = [
                 ("வணக்கம்", 0.2, 0.6), ("நண்பர்களே", 0.65, 1.1),

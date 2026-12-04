@@ -1,6 +1,6 @@
-from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, Field
-from typing import List, Optional, Dict, Any
+from fastapi import APIRouter, Depends
+from pydantic import BaseModel
+from typing import Optional
 from sqlalchemy.orm import Session
 from studio.database.session import get_db
 from studio.database.models import Channel, VideoSnapshot, IdeaConcept
@@ -10,8 +10,13 @@ from studio.idea_engine.outlier_scorer import OutlierScorer
 from studio.idea_engine.generator import IdeaGenerator
 from studio.idea_engine.algorithm_analyzer import YouTubeAlgorithmAnalyzer
 from studio.idea_engine.channel_studio_analyzer import ChannelStudioAnalyzer
+from studio.security import require_api_auth
 
-router = APIRouter(prefix="/api/ideas", tags=["Idea Engine"])
+router = APIRouter(
+    prefix="/api/ideas",
+    tags=["Idea Engine"],
+    dependencies=[Depends(require_api_auth)],
+)
 
 clustering_engine = TopicClusteringEngine()
 outlier_scorer = OutlierScorer()
@@ -83,7 +88,10 @@ def ingest_channel(req: IngestChannelRequest, db: Session = Depends(get_db)):
         "channel_title": data["title"],
         "subscribers": data["subscriber_count"],
         "videos_ingested": added,
-        "total_available": len(data["videos"])
+        "total_available": len(data["videos"]),
+        "is_simulated": bool(data.get("is_simulated", False)),
+        "source": data.get("source"),
+        "warning": data.get("warning"),
     }
 
 

@@ -1,4 +1,3 @@
-import pytest
 from studio.idea_engine.generator import IdeaGenerator
 from studio.idea_engine.algorithm_analyzer import YouTubeAlgorithmAnalyzer
 

@@ -1,5 +1,5 @@
 from sqlalchemy import create_engine, text
-from sqlalchemy.orm import sessionmaker, Session
+from sqlalchemy.orm import sessionmaker
 from studio.config import settings
 from studio.database.models import Base
 
@@ -18,7 +18,7 @@ SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 def init_db():
     """Create all tables in the configured database and auto-migrate SQLite schema."""
     Base.metadata.create_all(bind=engine)
-    
+
     # Auto-migrate newly added columns for SQLite
     with engine.connect() as conn:
         try:

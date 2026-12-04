@@ -1,4 +1,3 @@
-import pytest
 from studio.edit_engine.fcpxml_exporter import DaVinciExporter
 
 

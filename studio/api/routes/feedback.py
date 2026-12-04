@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel
-from typing import List, Optional, Dict, Any
+from typing import List, Optional
 from sqlalchemy.orm import Session
 from studio.database.session import get_db
 from studio.database.vector_store import LocalVectorStore
@@ -9,8 +9,13 @@ from studio.feedback_loop.dpo_curator import DPOCurator
 from studio.feedback_loop.telemetry_sync import TelemetrySyncEngine
 from studio.feedback_loop.auto_trainer import AutoTrainer
 from studio.training.trainer_harness import IterativeTrainingHarness
+from studio.security import require_api_auth
 
-router = APIRouter(prefix="/api/feedback", tags=["Feedback & Self-Training"])
+router = APIRouter(
+    prefix="/api/feedback",
+    tags=["Feedback & Self-Training"],
+    dependencies=[Depends(require_api_auth)],
+)
 
 vector_store = LocalVectorStore()
 outlier_scorer = OutlierScorer()

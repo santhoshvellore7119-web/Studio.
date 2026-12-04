@@ -1,10 +1,8 @@
 import os
-import pytest
-from pathlib import Path
 from fastapi.testclient import TestClient
 
-from studio.edit_engine.retake_detector import RetakeDetector, EliminatedTake, RetakeDetectionResult
-from studio.edit_engine.narrative_condenser import NarrativeCondenser, CondensationReport
+from studio.edit_engine.retake_detector import RetakeDetector
+from studio.edit_engine.narrative_condenser import NarrativeCondenser
 from studio.edit_engine.professional_editor import ProfessionalVideoEditor, ProfessionalEditResult
 from studio.edit_engine.media_downloader import MediaDownloader
 from studio.api.app import app
@@ -90,13 +88,13 @@ def test_narrative_condenser_fits_target_budget():
     condenser = NarrativeCondenser()
     words = []
     intervals = []
-    
+
     # Simulate 20 minutes of footage (1200 seconds) in 10-second segments
     for i in range(120):
         start = i * 10.0
         end = start + 8.5
         intervals.append((start, end))
-        
+
         # Insert words
         if i == 0:
             text = "Welcome to the ultimate video guide!"
@@ -106,7 +104,7 @@ def test_narrative_condenser_fits_target_budget():
             text = f"Benchmark proof number {i} gives 45% faster speed and $100 profit."
         else:
             text = f"Anyway, by the way, as I was saying, segment number {i} is here."
-            
+
         for w_idx, word in enumerate(text.split()):
             words.append({
                 "word": word,
@@ -135,7 +133,7 @@ def test_narrative_condenser_already_short_footage():
     condenser = NarrativeCondenser()
     intervals = [(0.0, 15.0), (20.0, 35.0)]
     words = [{"word": "Short", "start": 1.0, "end": 2.0}]
-    
+
     report = condenser.condense_narrative(
         words=words,
         keep_intervals=intervals,

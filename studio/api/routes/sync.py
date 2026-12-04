@@ -1,13 +1,18 @@
 from fastapi import APIRouter, Depends, UploadFile, File, HTTPException
 from pydantic import BaseModel
-from typing import List, Optional, Dict, Any
+from typing import List, Optional
 from sqlalchemy.orm import Session
 
 from studio.database.session import get_db
 from studio.integrations.youtube_studio_sync import YouTubeStudioSyncManager
 from studio.models.training_orchestrator import NeuralRLTrainingOrchestrator
+from studio.security import require_api_auth, resolve_safe_data_path
 
-router = APIRouter(prefix="/api/sync", tags=["YouTube Studio Sync & Neural Training"])
+router = APIRouter(
+    prefix="/api/sync",
+    tags=["YouTube Studio Sync & Neural Training"],
+    dependencies=[Depends(require_api_auth)],
+)
 
 sync_manager = YouTubeStudioSyncManager()
 orchestrator = NeuralRLTrainingOrchestrator()
@@ -63,13 +68,19 @@ async def import_studio_csv(file: UploadFile = File(...), db: Session = Depends(
 @router.post("/push-draft")
 def push_draft_to_studio(req: PushStudioDraftRequest):
     """Upload rendered Master MP4, metadata, chapters, and captions to YouTube Studio (requires OAuth)."""
+    try:
+        safe_video = str(resolve_safe_data_path(req.video_path))
+        safe_captions = str(resolve_safe_data_path(req.captions_path)) if req.captions_path else None
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
     return sync_manager.push_video_draft_to_studio(
-        video_path=req.video_path,
+        video_path=safe_video,
         title=req.title,
         description=req.description,
         tags=req.tags,
         privacy_status=req.privacy_status,
-        captions_path=req.captions_path,
+        captions_path=safe_captions,
     )
 
 

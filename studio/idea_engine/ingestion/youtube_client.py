@@ -1,11 +1,10 @@
 import datetime
 import random
-from typing import List, Dict, Any, Optional
+from typing import Dict, Any, Optional
 from studio.config import settings
 
 try:
     from googleapiclient.discovery import build
-    from googleapiclient.errors import HttpError
     HAVE_GOOGLE_CLIENT = True
 except ImportError:
     HAVE_GOOGLE_CLIENT = False
@@ -28,7 +27,7 @@ class YouTubeDataClient:
         if self.client:
             try:
                 return self._fetch_live(channel_id_or_handle, max_results)
-            except Exception as e:
+            except Exception:
                 # Fallback to simulated channel telemetry if API quota exceeded
                 pass
 
@@ -99,7 +98,7 @@ class YouTubeDataClient:
         """Provides rich, realistic creator channel benchmarks (supporting Tamil, English & Tech ecosystems)."""
         subscribers = random.randint(25000, 350000)
         is_tamil = "tamil" in channel_name.lower() or "tech" in channel_name.lower()
-        
+
         sample_titles = [
             ("I Tested 7 Budget AI Tools for 30 Days (Don't Buy Until You See This)", 3.4),
             ("Why 90% of Coding Tutorials Are Now Obsolete", 2.1),
@@ -112,7 +111,7 @@ class YouTubeDataClient:
             ("Docker for Beginners - Complete Crash Course in 15 Mins", 1.6),
             ("This $30 Microphone Beats $300 Studio Mics", 3.1),
         ]
-        
+
         tamil_titles = [
             ("₹15,000-க்கு Best Editing PC Build பண்ணலாமா? 2026 Reality Test!", 3.8),
             ("இனி Coding தெரிய தேவையில்லையா? AI Tools Demo in Tamil", 4.1),
@@ -121,11 +120,11 @@ class YouTubeDataClient:
             ("பட்ஜெட் மைக் vs விலையுயர்ந்த மைக்: எது வாங்கலாம்?", 1.5),
             ("Tamil Creators Secrets: How to Get 100K Subscribers Fast", 3.3),
         ]
-        
+
         pool = tamil_titles if is_tamil else sample_titles
         now = datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None)
         videos = []
-        
+
         for i in range(min(count, len(pool))):
             title, multiplier = pool[i]
             # Realistic baseline views with viral outliers
@@ -143,7 +142,7 @@ class YouTubeDataClient:
                 "channel_id": "ch_sim_001",
                 "channel_title": channel_name
             })
-            
+
         return {
             "channel_id": "ch_sim_001",
             "title": channel_name,

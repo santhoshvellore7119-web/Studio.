@@ -1,9 +1,7 @@
 import os
-import pytest
 from studio.edit_engine.human_editor_engine import (
     HumanVideoEditor,
     VideoOutlinePlan,
-    VisualEffectItem,
     CreativeBriefParser,
     HumanEditMasterResult
 )
@@ -35,7 +33,7 @@ def test_parse_english_creative_brief():
     assert plan.target_duration_mins == 7.5
     assert plan.enable_retake_purge is True
     assert plan.enable_multicam_zoom is True
-    
+
     # Intro
     assert plan.enable_intro_hook is True
     assert plan.intro_headline == "2026 AI REALITY CHECK"

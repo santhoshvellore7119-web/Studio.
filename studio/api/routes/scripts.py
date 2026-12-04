@@ -1,17 +1,22 @@
 import json
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
-from typing import Optional, List, Dict, Any
+from typing import Optional
 from sqlalchemy.orm import Session
 from studio.database.session import get_db
-from studio.database.models import ScriptDocument, ScriptRevisionDiff, IdeaConcept
+from studio.database.models import ScriptDocument, ScriptRevisionDiff
 from studio.database.vector_store import LocalVectorStore
 from studio.idea_engine.scriptwriter import RetentionScriptwriter
 from studio.feedback_loop.diff_engine import ScriptDiffEngine
 from studio.feedback_loop.dpo_curator import DPOCurator
 from studio.personalization.persona_engine import PersonaEngine
+from studio.security import require_api_auth
 
-router = APIRouter(prefix="/api/scripts", tags=["Scriptwriting"])
+router = APIRouter(
+    prefix="/api/scripts",
+    tags=["Scriptwriting"],
+    dependencies=[Depends(require_api_auth)],
+)
 
 vector_store = LocalVectorStore()
 scriptwriter = RetentionScriptwriter(vector_store)

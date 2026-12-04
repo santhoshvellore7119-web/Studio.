@@ -15,7 +15,7 @@ class BRollMatcher:
     def search_stock_clips(self, query: str, count: int = 2) -> List[Dict[str, Any]]:
         """Query royalty-free stock libraries or return high-quality curated stock metadata."""
         cleaned_query = self.extract_search_terms(query).lower()
-        
+
         # Curated catalog of license-safe, high-res stock visual assets
         stock_db = [
             {

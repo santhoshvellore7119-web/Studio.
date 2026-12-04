@@ -1,4 +1,3 @@
-import pytest
 from studio.edit_engine.subtitle_generator import SubtitleGenerator
 
 

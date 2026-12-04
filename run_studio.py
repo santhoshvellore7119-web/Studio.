@@ -7,22 +7,22 @@ from pathlib import Path
 ROOT_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT_DIR))
 
-from studio.config import settings
-from studio.database.session import init_db, SessionLocal
-from studio.idea_engine.ingestion.youtube_client import YouTubeDataClient
-from studio.idea_engine.clustering import TopicClusteringEngine
-from studio.idea_engine.outlier_scorer import OutlierScorer
-from studio.idea_engine.generator import IdeaGenerator
-from studio.idea_engine.scriptwriter import RetentionScriptwriter
-from studio.edit_engine.transcriber import MultilingualTranscriber
-from studio.edit_engine.audio_processor import AudioEditProcessor
-from studio.edit_engine.fcpxml_exporter import DaVinciExporter
-from studio.edit_engine.media_downloader import MediaDownloader
-from studio.edit_engine.video_renderer import PhysicalVideoRenderer
-from studio.evaluation.benchmark_suite import ProductionEvaluator
-from studio.database.vector_store import LocalVectorStore
-from studio.feedback_loop.dpo_curator import DPOCurator
-from studio.feedback_loop.auto_trainer import AutoTrainer
+from studio.config import settings  # noqa: E402
+from studio.database.session import init_db, SessionLocal  # noqa: E402
+from studio.idea_engine.ingestion.youtube_client import YouTubeDataClient  # noqa: E402
+from studio.idea_engine.clustering import TopicClusteringEngine  # noqa: E402
+from studio.idea_engine.outlier_scorer import OutlierScorer  # noqa: E402
+from studio.idea_engine.generator import IdeaGenerator  # noqa: E402
+from studio.idea_engine.scriptwriter import RetentionScriptwriter  # noqa: E402
+from studio.edit_engine.transcriber import MultilingualTranscriber  # noqa: E402
+from studio.edit_engine.audio_processor import AudioEditProcessor  # noqa: E402
+from studio.edit_engine.fcpxml_exporter import DaVinciExporter  # noqa: E402
+from studio.edit_engine.media_downloader import MediaDownloader  # noqa: E402
+from studio.edit_engine.video_renderer import PhysicalVideoRenderer  # noqa: E402
+from studio.evaluation.benchmark_suite import ProductionEvaluator  # noqa: E402
+from studio.database.vector_store import LocalVectorStore  # noqa: E402
+from studio.feedback_loop.dpo_curator import DPOCurator  # noqa: E402
+from studio.feedback_loop.auto_trainer import AutoTrainer  # noqa: E402
 
 
 def run_web():
@@ -60,7 +60,7 @@ def run_autonomous_pipeline(topic: str, language: str = "en", channel: str = "@T
         yt_client = YouTubeDataClient()
         data = yt_client.fetch_channel_videos(channel, max_results=10)
         if data.get("is_simulated"):
-            print(f"      ⚠️ Notice: Offline simulated telemetry benchmark active (No YouTube API key configured).")
+            print("      ⚠️ Notice: Offline simulated telemetry benchmark active (No YouTube API key configured).")
         print(f"      Ingested {len(data['videos'])} videos from '{data['title']}' ({data['subscriber_count']:,} subs).")
 
         # 2. Topic Clustering
@@ -96,14 +96,14 @@ def run_autonomous_pipeline(topic: str, language: str = "en", channel: str = "@T
         downloader = MediaDownloader()
         media_pkg = downloader.download_media("tech_review", "pipeline_raw_sample")
         if media_pkg.get("is_simulated"):
-            print(f"      ⚠️ Notice: Download fell back to synthetic test pattern video.")
+            print("      ⚠️ Notice: Download fell back to synthetic test pattern video.")
         raw_video = media_pkg["video_path"]
         raw_audio = media_pkg["audio_path"]
         print(f"      Ingested Raw Media: {raw_video}")
 
         transcriber = MultilingualTranscriber()
         tx = transcriber.transcribe(raw_audio, language=language)
-        
+
         processor = AudioEditProcessor(silence_threshold_sec=0.35)
         cuts = processor.analyze_cuts(tx["words"], tx["duration"], language=language)
         print(f"      Original: {cuts['original_duration']}s -> Cut: {cuts['edited_duration']}s (Saved: {cuts['saved_time_sec']}s, -{cuts['cut_percentage']}%)")
@@ -130,7 +130,7 @@ def run_autonomous_pipeline(topic: str, language: str = "en", channel: str = "@T
         # Broadcast Evaluation
         evaluator = ProductionEvaluator()
         eval_report = evaluator.evaluate_full_master(raw_video, master_mp4, cuts["keep_intervals"])
-        print(f"\n[📊 Production Quality Evaluation]")
+        print("\n[📊 Production Quality Evaluation]")
         print(f"      Score: {eval_report.overall_score}/100 (Grade: {eval_report.grade}) | YouTube Ready: {eval_report.youtube_ready}")
         print(f"      Loudness: {eval_report.loudness.integrated_lufs} LUFS (Target: -14.0) | True Peak: {eval_report.loudness.true_peak_dbfs} dBFS")
         print(f"      Badges: {', '.join(eval_report.badges)}")
@@ -148,7 +148,7 @@ def main():
     subparsers = parser.add_subparsers(dest="command", help="Command to run")
 
     subparsers.add_parser("web", help="Launch Streamlit web dashboard")
-    
+
     api_parser = subparsers.add_parser("api", help="Launch FastAPI backend")
     api_parser.add_argument("--host", default="0.0.0.0")
     api_parser.add_argument("--port", type=int, default=8000)
@@ -355,7 +355,7 @@ def main():
             output_name=args.out,
             language=args.language
         )
-        print(f"\n🎉 Transformation Complete!")
+        print("\n🎉 Transformation Complete!")
         print(f"   • Raw Duration: {res.original_duration_formatted} ({res.original_duration_sec}s) → Concise Master: {res.final_duration_formatted} ({res.final_duration_sec}s)")
         print(f"   • Time Trimmed: {res.time_trimmed_sec}s (-{res.condensation_pct}% reduction)")
         print(f"   • Retakes Purged: {res.retakes_purged_count} failed attempts ({res.retakes_time_saved_sec}s saved)")
@@ -365,8 +365,10 @@ def main():
         print(f"   • Rendered Master MP4: {res.rendered_master_mp4}")
         print(f"   • DaVinci Resolve Timeline: {res.davinci_fcpxml_path}")
         print(f"   • Badges: {', '.join(res.broadcast_badges)}")
+        if res.is_simulated:
+            print(f"   ⚠️ [NOTICE] Simulated/Demo Mode Active (is_simulated=True): {res.simulation_warning}")
     elif args.command == "human-edit":
-        from studio.edit_engine.human_editor_engine import HumanVideoEditor, VideoOutlinePlan, VisualEffectItem
+        from studio.edit_engine.human_editor_engine import HumanVideoEditor, VideoOutlinePlan
         editor = HumanVideoEditor()
         outline = VideoOutlinePlan(
             video_title=args.title,
@@ -380,12 +382,14 @@ def main():
         print(f"📁 Ingesting: {args.input} | Title: {args.title} | Style: {args.style}")
         print("=" * 70)
         res = editor.edit_video_from_outline(args.input, outline, language=args.language)
-        print(f"\n🎉 Edit Complete! Ready for YouTube Upload:")
+        print("\n🎉 Edit Complete! Ready for YouTube Upload:")
         print(f"   • Rendered Master MP4: {res.rendered_youtube_ready_mp4}")
         print(f"   • Final Duration: {res.final_duration_formatted} ({res.final_duration_sec}s) | Saved: {res.time_saved_sec}s")
         print(f"   • Overlays Applied: {res.overlays_applied_count} | SFX Cues: {res.sfx_cues_rendered}")
         print(f"   • DaVinci Resolve Timeline: {res.davinci_fcpxml_path}")
         print(f"   • Quality Grade: {res.quality_grade} ({res.quality_score}/100)")
+        if res.is_simulated:
+            print(f"   ⚠️ [NOTICE] Simulated/Demo Mode Active (is_simulated=True): {res.simulation_warning}")
         print("\n[⏱️ YouTube Chapters & Timestamps]")
         print(res.youtube_upload_pack["chapters_text"])
     elif args.command == "harvest":

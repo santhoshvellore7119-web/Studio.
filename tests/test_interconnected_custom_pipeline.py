@@ -1,8 +1,5 @@
-import os
 import json
-import pytest
 from studio.database.session import init_db, SessionLocal
-from studio.database.models import CreatorProfile
 from studio.personalization.persona_engine import PersonaEngine
 from studio.personalization.style_transfer import StyleTransferInjector
 from studio.idea_engine.algorithm_analyzer import YouTubeAlgorithmAnalyzer
@@ -19,7 +16,7 @@ def test_free_form_creator_dna_persistence():
     try:
         engine = PersonaEngine()
         user_id = "test_custom_creator"
-        
+
         # User freely enters custom genre, audience, tone, catchphrase and forbidden rules
         custom_genre = "Tamil Aerospace & Autonomous Drone Technology"
         target_audience = "Drone Engineers, College Researchers & Hardware Hobbyists"
@@ -66,7 +63,7 @@ def test_free_form_creator_dna_persistence():
 def test_algorithm_topic_radar_custom_genre_support():
     analyzer = YouTubeAlgorithmAnalyzer()
     custom_genre = "Tamil Aerospace & Autonomous Drone Technology"
-    
+
     # 1. Custom monetization profile generation
     prof = analyzer.get_genre_profile(custom_genre)
     assert prof.niche == custom_genre
@@ -93,7 +90,7 @@ def test_algorithm_topic_radar_custom_genre_support():
 def test_idea_engine_custom_genre_generation():
     generator = IdeaGenerator()
     custom_genre = "Tamil Aerospace & Autonomous Drone Technology"
-    
+
     ideas = generator.generate_ideas(
         topic="Budget Autonomous Drones",
         niche=custom_genre,
@@ -113,7 +110,7 @@ def test_retention_scriptwriter_inherits_custom_dna():
     try:
         user_id = "test_custom_creator"
         writer = RetentionScriptwriter()
-        
+
         script = writer.generate_script(
             title="₹15,000-க்கு Long Range Drone Build பண்ணலாமா? 2026 Flight Test!",
             niche="Tamil Aerospace & Autonomous Drone Technology",
@@ -134,7 +131,7 @@ def test_retention_scriptwriter_inherits_custom_dna():
 def test_large_scale_training_custom_genre_adaptation():
     generator = LargeScaleDatasetGenerator()
     custom_genre = "Tamil Aerospace & Autonomous Drone Technology"
-    
+
     dataset = generator.generate_dataset(n_samples=50, custom_genre=custom_genre)
     assert len(dataset) == 50
     # At least some samples explicitly reflect the custom genre

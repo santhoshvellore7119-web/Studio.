@@ -1,4 +1,3 @@
-import re
 from typing import List, Dict, Any
 
 
@@ -26,7 +25,7 @@ class ShortsClipper:
         for i in range(0, n_words, step):
             start_word = words[i]
             clip_start = start_word["start"]
-            
+
             # Find end word within max_duration
             for j in range(i + 20, n_words):
                 end_word = words[j]

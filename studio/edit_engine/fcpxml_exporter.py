@@ -1,6 +1,5 @@
-import os
 from pathlib import Path
-from typing import List, Tuple, Dict, Any
+from typing import List, Tuple
 
 
 def seconds_to_timecode(seconds: float, fps: int = 24) -> str:
@@ -56,7 +55,7 @@ class DaVinciExporter:
             f'    <asset id="r2" name="{media_name}" src="{media_uri}" start="0s" duration="{media_duration_str}" hasVideo="1" hasAudio="1" format="r1"/>',
             '  </resources>',
             '  <library>',
-            f'    <event name="Autonomous YouTube Studio">',
+            '    <event name="Autonomous YouTube Studio">',
             f'      <project name="{project_name}">',
             f'        <sequence format="r1" duration="{total_duration_str}">',
             '          <spine>'

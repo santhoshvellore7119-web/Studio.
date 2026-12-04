@@ -1,13 +1,18 @@
 import json
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
-from typing import List, Optional, Dict, Any
+from typing import List, Optional
 from sqlalchemy.orm import Session
 from studio.database.session import get_db
 from studio.personalization.persona_engine import PersonaEngine
 from studio.personalization.style_transfer import StyleTransferInjector
+from studio.security import require_api_auth, sanitize_output_name
 
-router = APIRouter(prefix="/api/personalization", tags=["Personalization & Style DNA"])
+router = APIRouter(
+    prefix="/api/personalization",
+    tags=["Personalization & Style DNA"],
+    dependencies=[Depends(require_api_auth)],
+)
 
 persona_engine = PersonaEngine()
 style_injector = StyleTransferInjector()
@@ -75,11 +80,15 @@ def update_edit_preferences(req: UpdateEditPrefsRequest, db: Session = Depends(g
 @router.post("/export-modelfile/{user_id}")
 def export_modelfile(user_id: str, db: Session = Depends(get_db)):
     """Generate a custom Ollama Modelfile tailored specifically for this creator."""
-    profile = persona_engine.get_or_create_profile(db, user_id)
+    try:
+        safe_user_id = sanitize_output_name(user_id, default_prefix="creator")
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    profile = persona_engine.get_or_create_profile(db, safe_user_id)
     modelfile_path = style_injector.generate_creator_modelfile(profile)
     return {
         "status": "modelfile_generated",
-        "user_id": user_id,
+        "user_id": safe_user_id,
         "modelfile_path": modelfile_path,
-        "ollama_command": f"ollama create {user_id}_model -f {modelfile_path}"
+        "ollama_command": f"ollama create {safe_user_id}_model -f {modelfile_path}"
     }

@@ -1,6 +1,5 @@
-import os
 from pathlib import Path
-from typing import Dict, Any, List, Optional
+from typing import Dict, Any, Optional
 from studio.config import settings
 from studio.edit_engine.fcpxml_exporter import DaVinciExporter
 from studio.edit_engine.audio_processor import AudioEditProcessor
@@ -63,7 +62,7 @@ class FinalOutletAssembler:
         for ch in chapters:
             chapter_lines.append(f"{ch['timestamp']} {ch['title']}")
         chapter_text = "\n".join(chapter_lines)
-        
+
         chapter_file = out_dir / "youtube_chapters.txt"
         with open(chapter_file, "w", encoding="utf-8") as f:
             f.write(chapter_text)

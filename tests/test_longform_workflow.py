@@ -1,4 +1,3 @@
-import pytest
 from studio.edit_engine.templates import TemplateManager, ULTRA_LONGFORM_MASTERCLASS_TEMPLATE
 from studio.edit_engine.rough_cutter import RoughCutter
 from studio.edit_engine.fcpxml_exporter import DaVinciExporter
